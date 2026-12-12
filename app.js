@@ -439,7 +439,7 @@
 
   function renderPlan() {
     var rows = planFiltered();
-    var html = '' +
+    var html = membersNotice('plan') + '' +
       '<div class="toolbar">' +
         '<select class="mini" id="plan-level">' +
           '<option value="all">كل الفرق</option>' +
@@ -1009,7 +1009,7 @@
   function openMemberPicker(committeeId) {
     var pool = unitMembers('exams');
     if (!pool.length) {
-      toast('لا يوجد أعضاء مسموح لهم بالتشكيلات في هذه الوحدة', true);
+      toast('مفيش أعضاء مسجّلين في الوحدة دي أو مش مسموح لهم بالتشكيلات — حدّد العضوية من «أعضاء القسم»', true);
       return;
     }
     var body = '<label class="fld"><span>العضو</span><select id="m-staff">' +
@@ -1662,12 +1662,19 @@
   function unitMembers(kind) {
     var ids = S.memberships.filter(function (x) { return x.unit_id === S.unit; }).map(function (x) { return x.member_id; });
     var pool = S.members.filter(function (m) {
-      return m.active !== false && (ids.length === 0 || ids.indexOf(m.id) > -1);
+      return m.active !== false && ids.indexOf(m.id) > -1;
     });
     if (kind === 'exams') pool = pool.filter(function (m) { return m.can_exams !== false; });
     if (kind === 'plan') pool = pool.filter(function (m) { return m.can_plan !== false; });
     return pool;
   }
+  function membersNotice(kind) {
+    if (unitMembers(kind).length) return '';
+    return '<div class="card" style="border-color:rgba(168,65,47,.35);background:rgba(168,65,47,.05);margin-bottom:14px">' +
+      '<p style="margin:0;font-size:13.5px;color:#8a3a2c"><b>مفيش أعضاء مسجّلين في الوحدة دي.</b> ' +
+      'روح لـ«أعضاء القسم» وحدّد عضوية كل عضو في الوحدة (ومنها صلاحيته)، وبعدها هتظهر أسماؤهم هنا للاختيار.</p></div>';
+  }
+
   function refreshMembersDl(kind) {
     var dl = document.getElementById('members-dl');
     if (!dl) return;
@@ -1694,7 +1701,7 @@
     var courses = S.courses.filter(function (c) { return c.unit_id === S.unit && c.term === F.term; });
     var rows = formRows();
     var maxNames = F.type === 'practical' ? 5 : 6;
-    var html = '<div class="toolbar">' +
+    var html = membersNotice('exams') + '<div class="toolbar">' +
       '<select class="mini" id="f-type">' + Object.keys(FORM_TYPES).map(function (k) {
         return '<option value="' + k + '"' + (F.type === k ? ' selected' : '') + '>' + esc(FORM_TYPES[k]) + '</option>';
       }).join('') + '</select>' +
