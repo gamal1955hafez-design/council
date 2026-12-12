@@ -13,8 +13,15 @@
 
   var LEVELS = ['الفرقة الأولى', 'الفرقة الثانية', 'الفرقة الثالثة', 'الفرقة الرابعة', 'دراسات عليا'];
   var TERMS = ['الأول', 'الثاني', 'الصيفي'];
-  var EXAM_TYPES = { oral: 'شفوي', practical: 'عملي', written: 'تحريري' };
-  var MEMBER_ROLES = ['رئيس اللجنة', 'عضو', 'مقرر اللجنة', 'ممتحن خارجي'];
+  var EXAM_TYPES = {
+    oral: 'شفوي',
+    practical: 'تطبيقي / عملي',
+    written: 'تحريري',
+    correctors: 'المصححين وواضعي الأسئلة',
+    subject: 'لجنة المادة (كنترول)'
+  };
+  var MEMBER_ROLES = ['رئيس اللجنة', 'عضو', 'مقرر اللجنة', 'ممتحن', 'ممتحن خارجي', 'مرافق', 'واضع الأسئلة', 'مصحح',
+    'أستاذ المادة', 'رئيس الكنترول', 'وكيل الكلية', 'رئيس عام الامتحانات', 'نائب رئيس عام الامتحانات'];
 
   var S = {
     me: null,          // gc_users row
@@ -132,6 +139,10 @@
       return row;
     });
   }
+  async function loadCommitteeNames() {
+    var r = await q('gc_committee_names').select('*').order('sort');
+    S.committeeNames = (r.error ? [] : (r.data || []));
+  }
   async function loadStaff() {
     var r = await q('gc_staff').select('*').order('sort').order('name');
     if (r.error) throw r.error;
@@ -169,7 +180,7 @@
     S.forms = r.data || [];
   }
   async function loadAll() {
-    await Promise.all([loadSettings(), loadCourses(), loadStaff(), loadStudents(), loadExams(), loadUnits(), loadMembers(), loadForms(), loadMinutes()]);
+    await Promise.all([loadSettings(), loadCourses(), loadStaff(), loadStudents(), loadExams(), loadUnits(), loadMembers(), loadForms(), loadMinutes(), loadCommitteeNames()]);
     if (!S.unit && S.units.length) S.unit = S.units[0].id;
   }
   function myUnitIds() {
@@ -1134,7 +1145,9 @@
     var c = id ? X.committees.filter(function (x) { return x.id === id; })[0] : null;
     var n = X.committees.length + 1;
     var body = '<div class="form-grid">' +
-      '<label class="fld full"><span>اسم اللجنة</span><input id="k-name" value="' + esc(c ? c.name : 'اللجنة ' + (ORDINALS[n - 1] || n)) + '"></label>' +
+      '<label class="fld full"><span>اسم اللجنة (اختر من القائمة أو اكتب اسمًا جديدًا)</span>' +
+        '<input id="k-name" list="committee-names" value="' + esc(c ? c.name : 'اللجنة ' + (ORDINALS[n - 1] || n)) + '">' +
+        '<datalist id="committee-names">' + (S.committeeNames || []).map(function (x) { return '<option value="' + esc(x.name) + '"></option>'; }).join('') + '</datalist></label>' +
       '<label class="fld"><span>التاريخ</span><input id="k-date" type="date" value="' + esc(c && c.day_date ? c.day_date : (X.exam.exam_date || '')) + '"></label>' +
       '<label class="fld"><span>الوقت</span><input id="k-time" value="' + esc(c ? c.start_time : (X.exam.start_time || '')) + '"></label>' +
       '<label class="fld full"><span>المكان</span><input id="k-place" value="' + esc(c ? c.place : (X.exam.place || '')) + '"></label>' +
@@ -1150,6 +1163,11 @@
       };
       var r = c ? await q('gc_committees').update(payload).eq('id', c.id) : await q('gc_committees').insert(payload);
       if (r.error) { toast('تعذّر الحفظ: ' + r.error.message, true); return; }
+      var known = (S.committeeNames || []).some(function (x) { return x.name.trim() === payload.name; });
+      if (!known && payload.name) {
+        var ins = await q('gc_committee_names').insert({ name: payload.name, sort: (S.committeeNames || []).length + 1 });
+        if (!ins.error) await loadCommitteeNames();
+      }
       closeDrawer(); toast('تم الحفظ');
       renderExam(X.exam.id);
     });
@@ -1239,6 +1257,7 @@
       '<label class="fld"><span>الدور في اللجنة</span><select id="m-role">' +
         MEMBER_ROLES.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('') +
       '</select></label>' +
+      '<label class="fld"><span>عدد الجلسات</span><input id="m-sessions" type="number" min="0" value="0"></label>' +
       '<label class="fld"><span>أو اكتب اسمًا غير مسجل</span><input id="m-free" placeholder="الاسم والدرجة العلمية"></label>';
     var foot = '<button class="btn btn-gold" id="m-save">إضافة</button><button class="btn btn-ghost" id="m-cancel">إلغاء</button>';
     openDrawer('إضافة عضو للجنة', body, foot);
@@ -1253,6 +1272,7 @@
         name: free || (st.name || ''),
         title: free ? '' : (st.title || ''),
         role: $('#m-role').value,
+        sessions: num($('#m-sessions').value) || 0,
         sort: X.members.filter(function (m) { return m.committee_id === committeeId; }).length
       };
       if (!payload.name) { toast('اختر عضوًا', true); return; }
@@ -1310,21 +1330,44 @@
       (extra ? extra : '') + '</table>';
   }
 
+  function officialHeader(subjectLine, examType) {
+    var s = S.settings || {};
+    if (examType === 'correctors') {
+      return printHead() +
+        '<div class="p-title">بيان</div>' +
+        '<div class="p-sub">بتشكيل لجان المصححين وواضعي الأسئلة لمواد القسم</div>' +
+        '<div class="p-sub">' + esc(subjectLine) + '</div>';
+    }
+    if (examType === 'subject') {
+      return printHead() +
+        '<div class="p-title">تشكيل لجنة المادة</div>' +
+        '<div class="p-sub">' + esc(subjectLine) + '</div>';
+    }
+    return printHead() +
+      '<div class="p-sub" style="font-weight:700">' + esc(s.office || 'مكتب وكيل الكلية لشئون التعليم والطلاب') + '</div>' +
+      '<div class="p-sub">قــــرار (        ) بتاريخ   /   / 20   م</div>' +
+      '<div class="p-sub">بشأن ' + esc(subjectLine) + '</div>' +
+      '<div class="p-note" style="text-align:justify;font-size:11.5px;line-height:1.9">' + esc(s.decision_preamble || '') + '</div>' +
+      '<div class="p-title" style="margin:6px 0">قـــررنــــا</div>' +
+      '<div class="p-note"><b>مادة (1):</b> ' + esc(s.decision_article || '') + '</div>';
+  }
+
   function committeeSheet(c) {
     var mem = X.members.filter(function (m) { return m.committee_id === c.id; });
     var stu = X.cstudents.filter(function (s) { return s.committee_id === c.id; }).sort(function (a, b) {
       return String(a.seat_no || '').localeCompare(String(b.seat_no || ''), 'en', { numeric: true });
     });
     var s = S.settings;
-    var head = printHead() +
-      '<div class="p-title">كشف لجنة امتحان ' + esc(EXAM_TYPES[X.exam.exam_type]) + '</div>' +
-      '<div class="p-sub">' + esc(X.exam.title) + '</div>';
+    var head = officialHeader(X.exam.title + ' — ' + (X.exam.level || '') + (X.exam.term ? ' — الترم ' + X.exam.term : ''), X.exam.exam_type) +
+      '<div class="p-title">كشف لجنة ' + esc(EXAM_TYPES[X.exam.exam_type] || '') + '</div>' +
+      '<div class="p-sub">' + esc(c.name) + '</div>';
     var info = examInfoTable('<tr><td class="k">اللجنة</td><td>' + esc(c.name) + '</td>' +
       '<td class="k">عدد الطلاب</td><td>' + stu.length + '</td></tr>');
-    var members = '<table class="p-tbl"><thead><tr><th style="width:40px">م</th><th>الاسم</th><th style="width:150px">الدرجة العلمية</th><th style="width:130px">الدور</th><th style="width:120px">التوقيع</th></tr></thead><tbody>' +
+    var members = '<table class="p-tbl"><thead><tr><th style="width:40px">م</th><th>الاسم</th><th style="width:140px">الدرجة العلمية</th><th style="width:120px">الدور</th><th style="width:80px">عدد الجلسات</th><th style="width:110px">التوقيع</th></tr></thead><tbody>' +
       (mem.length ? mem.map(function (m, i) {
-        return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(m.name) + '</td><td>' + esc(m.title || '') + '</td><td>' + esc(m.role) + '</td><td></td></tr>';
-      }).join('') : '<tr><td class="c">1</td><td></td><td></td><td></td><td></td></tr>') +
+        return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(m.name) + '</td><td>' + esc(m.title || '') + '</td><td>' + esc(m.role) + '</td>' +
+          '<td class="c">' + (m.sessions ? num(m.sessions) : '') + '</td><td></td></tr>';
+      }).join('') : '<tr><td class="c">1</td><td></td><td></td><td></td><td></td><td></td></tr>') +
       '</tbody></table>';
     var students = '<table class="p-tbl"><thead><tr><th style="width:38px">م</th><th>اسم الطالب</th><th style="width:90px">رقم الجلوس</th>' +
       (X.exam.exam_type === 'oral' || X.exam.exam_type === 'practical' ? '<th style="width:80px">الدرجة</th>' : '') +
