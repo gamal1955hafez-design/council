@@ -346,3 +346,11 @@ table.tbl tbody tr:last-child td{border-bottom:none}
 
 /* hidden must win over display rules */
 [hidden]{display:none !important}
+
+/* unit switcher */
+.unit-box{margin-top:14px;padding:10px 10px 12px;border:1px solid rgba(232,207,148,.28);border-radius:12px;background:rgba(255,255,255,.05);position:relative;z-index:1}
+.unit-lbl{display:block;font-size:11px;color:rgba(242,238,226,.6);margin-bottom:6px}
+.unit-select{width:100%;padding:8px 10px;border-radius:9px;border:1px solid rgba(232,207,148,.4);background:#0b4b3d;color:#fff;font-size:13.5px}
+.unit-single{font-size:13.5px;font-weight:700;color:#fff}
+.about-dept{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);text-align:right;font-size:12px;color:var(--muted);line-height:1.9}
+.about-dept p{margin:0 0 6px}
