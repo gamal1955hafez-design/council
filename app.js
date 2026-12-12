@@ -33,7 +33,7 @@
     view: 'dashboard',
     param: null,
     planLevel: 'all',
-    planTerm: 'all',
+    planTerm: 'الثاني',
     planQuery: '',
     studLevel: LEVELS[0],
     studQuery: ''
@@ -453,6 +453,7 @@
         '<button class="btn btn-ghost btn-sm" data-act="plan-csv">تصدير Excel</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-word">تصدير Word</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-print">طباعة</button>' +
+        '<button class="btn btn-ghost btn-sm" data-act="plan-import">استيراد جماعي</button>' +
         '<button class="btn btn-gold btn-sm" data-act="plan-new">+ مقرر جديد</button>' +
       '</div>';
 
@@ -467,7 +468,7 @@
         rows.map(function (c) {
           return '<tr>' +
             '<td><span class="cell-main">' + esc(c.name) + '</span>' +
-              '<div class="cell-sub mono">' + esc(c.code || '') + (c.code ? ' — ' : '') + 'الترم ' + esc(c.term || '') + '</div></td>' +
+              '<div class="cell-sub mono">' + esc(fullCode(c)) + (fullCode(c) ? ' — ' : '') + 'الترم ' + esc(c.term || '') + '</div></td>' +
             '<td>' + esc(c.level) + '</td>' +
             '<td>' + esc(c.professor || '—') + '</td>' +
             '<td>' + esc(c.theory_teacher || '—') + '</td>' +
@@ -519,7 +520,10 @@
         '<label class="fld"><span>الترم</span><select id="c-term">' +
           TERMS.map(function (t) { return '<option' + (c && c.term === t ? ' selected' : '') + '>الترم ' + esc(t) + '</option>'; }).join('') +
         '</select></label>' +
-        '<label class="fld"><span>كود المقرر</span><input id="c-code" value="' + esc(c ? c.code : '') + '" placeholder="مثال: GYM 101"></label>' +
+        '<label class="fld"><span>كود الجامعة</span><input id="c-ucode" value="' + esc(c ? c.uni_code : '') + '" placeholder="05"></label>' +
+        '<label class="fld"><span>كود الكلية</span><input id="c-fcode" value="' + esc(c ? c.fac_code : '') + '" placeholder="11"></label>' +
+        '<label class="fld"><span>كود القسم</span><input id="c-dcode" value="' + esc(c ? c.dept_code : '') + '" placeholder="08"></label>' +
+        '<label class="fld"><span>كود المقرر</span><input id="c-code" value="' + esc(c ? c.code : '') + '" placeholder="مثال: 05-11-08121 ز"></label>' +
         '<label class="fld"><span>اسم المقرر</span><input id="c-name" value="' + esc(c ? c.name : '') + '" placeholder="اسم المقرر"></label>' +
         '<label class="fld"><span>ساعات نظري</span><input id="c-th" type="number" min="0" value="' + num(c ? c.hours_theory : 2) + '"></label>' +
         '<label class="fld"><span>ساعات عملي</span><input id="c-pr" type="number" min="0" value="' + num(c ? c.hours_practical : 2) + '"></label>' +
@@ -584,6 +588,9 @@
       level: $('#c-level').value,
       term: $('#c-term').value.replace('الترم ', ''),
       code: $('#c-code').value.trim(),
+      uni_code: $('#c-ucode').value.trim(),
+      fac_code: $('#c-fcode').value.trim(),
+      dept_code: $('#c-dcode').value.trim(),
       name: name,
       hours_theory: num($('#c-th').value),
       hours_practical: num($('#c-pr').value),
@@ -638,10 +645,11 @@
       return String(a.code).localeCompare(String(b.code));
     });
     var title = (level && level !== 'all') ? 'الخطة الدراسية — ' + level : 'الخطة الدراسية لمقررات القسم';
-    var summary = '<table class="p-tbl"><thead><tr><th>م</th><th>كود المقرر</th><th>اسم المقرر</th><th>الفرقة</th><th>الترم</th><th>نظري</th><th>عملي</th><th>الدرجة</th></tr></thead><tbody>' +
+    var summary = '<table class="p-tbl"><thead><tr><th>م</th><th>كود الجامعة</th><th>كود الكلية</th><th>كود القسم</th><th>كود المقرر</th><th>اسم المقرر</th><th>الفرقة</th><th>الترم</th><th>معتمد</th><th>نظري</th><th>عملي</th><th>الدرجة</th></tr></thead><tbody>' +
       rows.map(function (c, i) {
-        return '<tr><td class="c">' + (i + 1) + '</td><td class="c">' + esc(c.code || '—') + '</td><td>' + esc(c.name) + '</td>' +
-          '<td>' + esc(c.level) + '</td><td class="c">' + esc(c.term || '') + '</td><td class="c">' + num(c.hours_theory) + '</td>' +
+        return '<tr><td class="c">' + (i + 1) + '</td><td class="c">' + esc(c.uni_code || '—') + '</td><td class="c">' + esc(c.fac_code || '—') +
+          '</td><td class="c">' + esc(c.dept_code || '—') + '</td><td class="c">' + esc(c.code || '—') + '</td><td>' + esc(c.name) + '</td>' +
+          '<td>' + esc(c.level) + '</td><td class="c">' + esc(c.term || '') + '</td><td class="c">' + num(c.credits) + '</td><td class="c">' + num(c.hours_theory) + '</td>' +
           '<td class="c">' + num(c.hours_practical) + '</td><td class="c">' + esc(c.grades || '') + '</td></tr>';
       }).join('') + '</tbody></table>';
 
@@ -678,9 +686,9 @@
   }
 
   function exportPlanCSV() {
-    var rows = [['كود المقرر', 'اسم المقرر', 'الفرقة', 'الترم', 'ساعات نظري', 'ساعات عملي', 'معتمدة', 'الدرجات', 'أهداف المقرر', 'المحتوى', 'طرق التقييم', 'المراجع']];
+    var rows = [['كود الجامعة', 'كود الكلية', 'كود القسم', 'الكود', 'اسم المقرر', 'الفرقة', 'الترم', 'ساعات نظري', 'ساعات عملي', 'معتمدة', 'الدرجات', 'أهداف المقرر', 'المحتوى', 'طرق التقييم', 'المراجع']];
     planFiltered().forEach(function (c) {
-      rows.push([c.code, c.name, c.level, c.term, c.hours_theory, c.hours_practical, c.credits, c.grades,
+      rows.push([c.uni_code || '', c.fac_code || '', c.dept_code || '', c.code, c.name, c.level, c.term, c.hours_theory, c.hours_practical, c.credits, c.grades,
         c.objectives, c.content, (c.assessment || []).map(function (a) { return a.m + ' ' + a.w + '%'; }).join(' | '), c.references_text]);
     });
     download('الخطة-الدراسية.csv', 'text/csv;charset=utf-8', toCSV(rows));
@@ -692,10 +700,11 @@
     if (!rows.length) { toast('لا توجد بيانات للتصدير', true); return; }
     var inner = printHead().replace(/class="[^"]*"/g, '') +
       '<h1>الخطة الدراسية — العام الجامعي ' + academicYear() + '</h1>' +
-      '<table><thead><tr><th>م</th><th>الكود</th><th>المقرر</th><th>الفرقة</th><th>الترم</th><th>نظري</th><th>عملي</th><th>الدرجة</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>م</th><th>كود الجامعة</th><th>كود الكلية</th><th>كود القسم</th><th>الكود</th><th>المقرر</th><th>الفرقة</th><th>الترم</th><th>معتمد</th><th>نظري</th><th>عملي</th><th>الدرجة</th></tr></thead><tbody>' +
       rows.map(function (c, i) {
-        return '<tr><td>' + (i + 1) + '</td><td>' + esc(c.code) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.level) + '</td><td>' + esc(c.term) +
-          '</td><td>' + num(c.hours_theory) + '</td><td>' + num(c.hours_practical) + '</td><td>' + esc(c.grades) + '</td></tr>';
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(c.uni_code || '') + '</td><td>' + esc(c.fac_code || '') + '</td><td>' + esc(c.dept_code || '') +
+          '</td><td>' + esc(c.code) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.level) + '</td><td>' + esc(c.term) +
+          '</td><td>' + num(c.credits) + '</td><td>' + num(c.hours_theory) + '</td><td>' + num(c.hours_practical) + '</td><td>' + esc(c.grades) + '</td></tr>';
       }).join('') + '</tbody></table>' +
       rows.map(function (c) {
         return '<h2>' + esc(c.name) + '</h2><p><b>الكود:</b> ' + esc(c.code) + ' — <b>الفرقة:</b> ' + esc(c.level) + ' — <b>الترم:</b> ' + esc(c.term) +
@@ -706,6 +715,175 @@
       }).join('');
     download('الخطة-الدراسية.doc', 'application/msword;charset=utf-8', wordDoc('الخطة الدراسية', inner));
     toast('تم تصدير ملف Word');
+  }
+
+
+  /* ---------------- codes + bulk import ---------------- */
+  function fullCode(c) {
+    var parts = [c.uni_code, c.fac_code, c.dept_code].filter(function (x) { return x && String(x).trim(); });
+    return (parts.length ? parts.join('-') + ' · ' : '') + (c.code || '');
+  }
+
+  var BI = { rows: null };
+
+  function biSplit(line) {
+    if (line.indexOf('\t') > -1) return line.split('\t');
+    if (line.indexOf('|') > -1) return line.split('|');
+    if (line.indexOf(';') > -1) return line.split(';');
+    return line.split(',');
+  }
+  function biLevel(v) {
+    var t = String(v || '').replace(/\u0640/g, '').trim();
+    if (!t) return '';
+    if (LEVELS.indexOf(t) > -1) return t;
+    if (/دراسات/.test(t)) return 'دراسات عليا';
+    if (/أول|اول/.test(t) || t === '1') return 'الفرقة الأولى';
+    if (/ثان/.test(t) || t === '2') return 'الفرقة الثانية';
+    if (/ثالث/.test(t) || t === '3') return 'الفرقة الثالثة';
+    if (/رابع/.test(t) || t === '4') return 'الفرقة الرابعة';
+    return '';
+  }
+  function biTerm(v) {
+    var t = String(v || '').trim();
+    if (!t) return '';
+    if (TERMS.indexOf(t) > -1) return t;
+    if (/صيف/.test(t) || t === '3') return 'الصيفي';
+    if (/ثان|2/.test(t)) return 'الثاني';
+    if (/أول|اول|1/.test(t)) return 'الأول';
+    return '';
+  }
+  function biNum(v) {
+    var t = String(v || '').replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }).replace(/[^\d.\-]/g, '');
+    if (!t) return null;
+    var n = Number(t);
+    return isNaN(n) ? null : n;
+  }
+  function biUnit(v) {
+    var t = String(v || '').trim();
+    if (!t) return '';
+    var u = S.units.filter(function (x) { return x.name.trim() === t; })[0];
+    if (u) return u.id;
+    var loose = S.units.filter(function (x) {
+      var a = x.name.replace(/\s/g, ''), b = t.replace(/\s/g, '');
+      return a.indexOf(b) > -1 || b.indexOf(a) > -1;
+    })[0];
+    return loose ? loose.id : '';
+  }
+
+  function parseBulk(text) {
+    var lines = String(text || '').split(/\r?\n/).filter(function (l) { return l.trim(); });
+    var out = [], seen = {}, existing = {};
+    S.courses.forEach(function (c) {
+      if (c.code) existing[c.unit_id + '|' + String(c.code).trim()] = true;
+      existing[c.unit_id + '|name:' + String(c.name || '').trim()] = true;
+    });
+    lines.forEach(function (line, idx) {
+      var cells = biSplit(line).map(function (x) { return x.trim(); });
+      if (cells.length >= 12 && (/^م$/.test(cells[0]) || /^\d+$/.test(cells[0]))) cells.shift();
+      if (/اسم\s*المقرر/.test(line) && /الوحدة|الفرقة|الترم/.test(line)) return;
+      var r = {
+        line: idx + 1,
+        uni: cells[0] || '', fac: cells[1] || '', dept: cells[2] || '', code: cells[3] || '',
+        name: cells[4] || '', credits: biNum(cells[5]), th: biNum(cells[6]), pr: biNum(cells[7]),
+        term: biTerm(cells[8]), level: biLevel(cells[9]), unit: biUnit(cells[10] || ''),
+        unitRaw: cells[10] || '', errs: []
+      };
+      if (!r.name) r.errs.push('اسم المقرر ناقص');
+      if (!r.code) r.errs.push('كود المقرر ناقص');
+      if (!r.unit) {
+        if (String(cells[10] || '').trim()) r.errs.push('وحدة غير معروفة: ' + r.unitRaw);
+        else { r.unit = S.unit; r.unitNote = 'الوحدة الحالية'; }
+      }
+      if (!r.level) r.errs.push('الفرقة غير واضحة');
+      if (!r.term) {
+        if (String(cells[8] || '').trim()) r.errs.push('الترم غير واضح: ' + cells[8]);
+        else { r.term = 'الثاني'; r.termNote = 'افتراضي'; }
+      }
+      if (r.credits === null) r.errs.push('الساعات المعتمدة غير صحيحة');
+      if (r.th === null) r.errs.push('ساعات النظري غير صحيحة');
+      if (r.pr === null) r.errs.push('ساعات التطبيقي غير صحيحة');
+      if (r.code) {
+        var k1 = r.unit + '|' + r.code;
+        if (existing[k1]) r.errs.push('الكود ده متسجل بالفعل في الوحدة');
+        else if (seen[k1]) r.errs.push('مكرر في نفس اللصق');
+        else seen[k1] = true;
+      }
+      if (r.name && existing[r.unit + '|name:' + r.name]) r.errs.push('نفس اسم المقرر متسجل بالفعل');
+      out.push(r);
+    });
+    return out;
+  }
+
+  function renderBulkPreview() {
+    var rows = BI.rows || [];
+    var ok = rows.filter(function (r) { return !r.errs.length; }).length;
+    var t1 = rows.filter(function (r) { return r.term === 'الأول'; }).length;
+    var html = '<p class="hint" style="font-size:13px;margin:0 0 8px">إجمالي ' + rows.length +
+      ' صف — جاهز للحفظ: <b>' + ok + '</b> — فيه مشكلة: <b style="color:#a8412f">' + (rows.length - ok) + '</b>' +
+      ' — ترم أول: <b>' + t1 + '</b> — ترم تاني: <b>' + (ok - t1) + '</b>' +
+      '<br>مقررات الترم الأول بتتحفظ بس مش بتظهر في خطة الترم التاني.</p>' +
+      '<div class="tbl-wrap" style="max-height:300px;overflow:auto"><table class="tbl"><thead><tr>' +
+      '<th>#</th><th>الحالة</th><th>الوحدة</th><th>الكود</th><th>اسم المقرر</th><th>معتمد</th><th>نظري</th><th>تطبيقي</th><th>الترم</th><th>الفرقة</th><th>ملاحظة</th>' +
+      '</tr></thead><tbody>' + rows.map(function (r) {
+        var good = !r.errs.length;
+        return '<tr>' +
+          '<td class="mono">' + r.line + '</td>' +
+          '<td>' + (good ? '<span class="badge b-oral">جاهز</span>' : '<span class="badge" style="background:rgba(168,65,47,.12);color:#a8412f">مشكلة</span>') + '</td>' +
+          '<td>' + esc(unitName(r.unit)) + (r.unitNote ? ' <span class="cell-sub">(' + r.unitNote + ')</span>' : '') + '</td>' +
+          '<td class="mono">' + esc(r.code) + '</td><td>' + esc(r.name) + '</td>' +
+          '<td class="mono">' + (r.credits === null ? '—' : num(r.credits)) + '</td>' +
+          '<td class="mono">' + (r.th === null ? '—' : num(r.th)) + '</td>' +
+          '<td class="mono">' + (r.pr === null ? '—' : num(r.pr)) + '</td>' +
+          '<td>' + esc(r.term || '—') + (r.termNote ? ' <span class="cell-sub">(' + r.termNote + ')</span>' : '') + '</td>' +
+          '<td>' + esc(r.level || '—') + '</td>' +
+          '<td style="font-size:12px;color:#a8412f">' + esc(r.errs.join(' — ')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    $('#bi-out').innerHTML = html;
+  }
+
+  function openBulkImport() {
+    BI.rows = null;
+    var body = '<p class="hint" style="font-size:13px;margin:0 0 10px;line-height:1.9">' +
+      'الصق الصفوف من Excel أو CSV أو نص مفصول بتاب. الترتيب: ' +
+      '<b>كود الجامعة | كود الكلية | كود القسم | الكود | اسم المقرر | معتمد | نظري | تطبيقي | الترم | الفرقة | الوحدة</b>' +
+      '<br>لو نسخت الصفوف بالعمود «م» في الأول هيتشال لوحده. لو الوحدة فاضية هتتسجل على الوحدة الحالية (' + esc(unitName(S.unit)) + ')، ولو الترم فاضي هيتحسب ترم تاني.</p>' +
+      '<textarea id="bi-text" style="width:100%;min-height:170px;font-family:monospace;font-size:12.5px" placeholder="05\t11\t08\t05-11-08121 ز\tجمباز فني (1)\t2\t1\t2\tالثاني\tالفرقة الأولى\tجمباز بنات"></textarea>' +
+      '<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="bi-preview">معاينة</button></div>' +
+      '<div id="bi-out" style="margin-top:12px"></div>';
+    var foot = '<button class="btn btn-gold" id="bi-save">حفظ الصفوف الجاهزة</button>' +
+      '<button class="btn btn-ghost" id="bi-cancel">إلغاء</button>';
+    openDrawer('استيراد جماعي للمقررات', body, foot);
+    $('#bi-cancel').addEventListener('click', closeDrawer);
+    $('#bi-preview').addEventListener('click', function () {
+      var txt = $('#bi-text').value;
+      if (!txt.trim()) { toast('الصق الصفوف الأول', true); return; }
+      BI.rows = parseBulk(txt);
+      if (!BI.rows.length) { toast('مفيش صفوف مفهومة في اللصق', true); return; }
+      renderBulkPreview();
+    });
+    $('#bi-save').addEventListener('click', saveBulk);
+  }
+
+  async function saveBulk() {
+    if (!BI.rows || !BI.rows.length) { toast('اعمل معاينة الأول', true); return; }
+    var ready = BI.rows.filter(function (r) { return !r.errs.length; });
+    if (!ready.length) { toast('مفيش صفوف جاهزة للحفظ — صلّح اللي فيه مشاكل', true); return; }
+    var btn = $('#bi-save'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+    var payload = ready.map(function (r, i) {
+      return {
+        unit_id: r.unit, level: r.level, term: r.term, code: r.code,
+        uni_code: r.uni, fac_code: r.fac, dept_code: r.dept,
+        name: r.name, credits: r.credits, hours_theory: r.th, hours_practical: r.pr,
+        grades: '100 / 50', sections: 1, assessment: [], sort: i
+      };
+    });
+    var res = await q('gc_courses').insert(payload);
+    btn.disabled = false; btn.textContent = 'حفظ الصفوف الجاهزة';
+    if (res.error) { toast('تعذّر الحفظ: ' + res.error.message, true); return; }
+    await loadCourses();
+    closeDrawer();
+    toast('تم حفظ ' + ready.length + ' مقررًا');
+    renderPlan();
   }
 
   document.addEventListener('click', function (e) {
@@ -721,6 +899,7 @@
     if (a === 'plan-print') printPlan(S.planLevel);
     if (a === 'plan-csv') exportPlanCSV();
     if (a === 'plan-word') exportPlanWord();
+    if (a === 'plan-import') openBulkImport();
   });
 
   /* ================================================================
