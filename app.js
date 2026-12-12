@@ -24,6 +24,12 @@
     staff: [],
     students: [],
     exams: [],
+    units: [],
+    members: [],
+    memberships: [],
+    forms: [],
+    minutes: [],
+    unit: null,
     view: 'dashboard',
     param: null,
     planLevel: 'all',
@@ -131,8 +137,45 @@
       return e;
     });
   }
+  async function loadUnits() {
+    var r = await q('gc_units').select('*').order('sort');
+    if (r.error) throw r.error;
+    S.units = r.data || [];
+  }
+  async function loadMembers() {
+    var r = await q('gc_members').select('*').order('sort');
+    if (r.error) throw r.error;
+    S.members = r.data || [];
+    var m = await q('gc_memberships').select('*');
+    S.memberships = m.data || [];
+  }
+  async function loadForms() {
+    var r = await q('gc_forms').select('*,gc_form_rows(*)').order('created_at', { ascending: false });
+    if (r.error) throw r.error;
+    S.forms = r.data || [];
+  }
   async function loadAll() {
-    await Promise.all([loadSettings(), loadCourses(), loadStaff(), loadStudents(), loadExams()]);
+    await Promise.all([loadSettings(), loadCourses(), loadStaff(), loadStudents(), loadExams(), loadUnits(), loadMembers(), loadForms(), loadMinutes()]);
+    if (!S.unit && S.units.length) S.unit = S.units[0].id;
+  }
+  function myUnitIds() {
+    if (S.me && S.me.role === 'admin') return S.units.map(function (u) { return u.id; });
+    var ids = S.memberships.filter(function (m) {
+      var mem = S.members.find(function (x) { return x.id === m.member_id; });
+      return mem && mem.user_id === S.me.id;
+    }).map(function (m) { return m.unit_id; });
+    return ids.length ? ids : S.units.map(function (u) { return u.id; });
+  }
+  function visibleUnits() {
+    var ids = myUnitIds();
+    return S.units.filter(function (u) { return ids.indexOf(u.id) > -1; });
+  }
+  function unitName(id) { var u = S.units.find(function (x) { return x.id === id; }); return u ? u.name : '—'; }
+  function arShort(d) {
+    if (!d) return '—';
+    var dt = new Date(d + 'T00:00:00');
+    if (isNaN(dt)) return String(d);
+    try { return dt.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return String(d); }
   }
 
   /* ---------------- auth ---------------- */
@@ -186,12 +229,29 @@
     $('#who-role').textContent = me.role === 'admin' ? 'مدير النظام' : 'عضو';
     await loadAll();
     applyBrand();
+    renderUnitSwitcher();
     go('dashboard');
   }
 
   function showLogin() {
     $('#app').hidden = true;
     $('#login').hidden = false;
+  }
+
+  function renderUnitSwitcher() {
+    var us = visibleUnits();
+    var host = document.getElementById('unit-switch');
+    if (!host) return;
+    if (us.length <= 1) { host.innerHTML = '<span class="unit-single">' + esc(us.length ? us[0].name : '') + '</span>'; return; }
+    host.innerHTML = '<select id="unit-select" class="unit-select">' +
+      us.map(function (u) { return '<option value="' + u.id + '"' + (u.id === S.unit ? ' selected' : '') + '>' + esc(u.name) + '</option>'; }).join('') +
+      '</select>';
+    document.getElementById('unit-select').addEventListener('change', function () {
+      S.unit = this.value; S.planLevel = 'all';
+      go(S.view === 'exam' ? 'exams' : S.view);
+    });
+    var dl = document.getElementById('members-dl');
+    if (dl) dl.innerHTML = S.members.map(function (m) { return '<option value="' + esc((m.title ? m.title + '/ ' : '') + m.name) + '">'; }).join('');
   }
 
   function applyBrand() {
@@ -213,7 +273,10 @@
     exams: ['تشكيلات الامتحانات', 'اللجان الشفوية والعملية والتحريرية وتوزيع الطلاب'],
     students: ['الطلاب', 'قوائم الطلاب المستخدمة في توزيع اللجان'],
     staff: ['أعضاء اللجان', 'أعضاء هيئة التدريس والهيئة المعاونة'],
-    settings: ['الحساب والإعدادات', 'بيانات الحساب وترويسة المطبوعات']
+    settings: ['الحساب والإعدادات', 'بيانات الحساب وترويسة المطبوعات'],
+    forms: ['النماذج الرسمية', 'نماذج الخطة وتشكيل لجان الممتحنين والمصححين'],
+    minutes: ['محاضر مجلس القسم', 'إنشاء وطباعة محاضر الجلسات'],
+    members: ['أعضاء القسم', 'قائمة الأعضاء وعضويتهم في الوحدات وصلاحياتهم']
   };
 
   function go(view, param) {
@@ -256,7 +319,7 @@
                 '<td><span class="cell-main">' + esc(e.title) + '</span><div class="cell-sub">' + esc(e.course_name || '') + '</div></td>' +
                 '<td><span class="badge b-' + e.exam_type + '">' + EXAM_TYPES[e.exam_type] + '</span></td>' +
                 '<td>' + esc(e.level || '—') + '</td>' +
-                '<td class="mono">' + esc(e.exam_date || '—') + '</td>' +
+                '<td>' + esc(arShort(e.exam_date)) + '</td>' +
                 '<td class="mono">' + (e.committee_count || 0) + '</td></tr>';
             }).join('') + '</tbody></table></div>'
             : '<div class="empty"><div class="big">▣</div><h4>لا توجد امتحانات بعد</h4><p>ابدأ بإنشاء تشكيل لجان امتحان شفوي أو عملي أو تحريري.</p><button class="btn btn-gold btn-sm" data-act="new-exam">إنشاء امتحان</button></div>') +
@@ -366,6 +429,7 @@
   function planFiltered() {
     var qq = S.planQuery.trim();
     return S.courses.filter(function (c) {
+      if (c.unit_id !== S.unit) return false;
       if (S.planLevel !== 'all' && c.level !== S.planLevel) return false;
       if (S.planTerm !== 'all' && c.term !== S.planTerm) return false;
       if (qq && (c.name + ' ' + (c.code || '') + ' ' + (c.objectives || '')).indexOf(qq) === -1) return false;
@@ -398,18 +462,18 @@
         '<button class="btn btn-gold btn-sm" data-act="plan-new">إضافة مقرر</button></div>';
     } else {
       html += '<div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tbl"><thead><tr>' +
-        '<th>كود المقرر</th><th>اسم المقرر</th><th>الفرقة</th><th>الترم</th><th>نظري</th><th>عملي</th><th>الدرجات</th><th></th>' +
+        '<th>المادة</th><th>المستوى / الفرقة</th><th>أستاذ المقرر</th><th>القائم بالنظري</th><th>القائم بالتطبيقي</th><th>الشعب</th><th>نظري/عملي</th><th></th>' +
         '</tr></thead><tbody>' +
         rows.map(function (c) {
           return '<tr>' +
-            '<td class="mono">' + esc(c.code || '—') + '</td>' +
             '<td><span class="cell-main">' + esc(c.name) + '</span>' +
-              (c.objectives ? '<div class="cell-sub">' + esc(c.objectives.slice(0, 70)) + (c.objectives.length > 70 ? '…' : '') + '</div>' : '') + '</td>' +
+              '<div class="cell-sub mono">' + esc(c.code || '') + (c.code ? ' — ' : '') + 'الترم ' + esc(c.term || '') + '</div></td>' +
             '<td>' + esc(c.level) + '</td>' +
-            '<td>' + esc(c.term || '—') + '</td>' +
-            '<td class="mono">' + num(c.hours_theory) + '</td>' +
-            '<td class="mono">' + num(c.hours_practical) + '</td>' +
-            '<td class="mono">' + esc(c.grades || '—') + '</td>' +
+            '<td>' + esc(c.professor || '—') + '</td>' +
+            '<td>' + esc(c.theory_teacher || '—') + '</td>' +
+            '<td>' + esc(c.practical_teacher || '—') + '</td>' +
+            '<td class="mono">' + num(c.sections) + '</td>' +
+            '<td class="mono">' + num(c.hours_theory) + ' / ' + num(c.hours_practical) + '</td>' +
             '<td><div class="row-actions">' +
               '<button class="icon-btn" data-act="plan-edit" data-id="' + c.id + '" title="تعديل">✎</button>' +
               '<button class="icon-btn danger" data-act="plan-del" data-id="' + c.id + '" title="حذف">🗑</button>' +
@@ -460,6 +524,10 @@
         '<label class="fld"><span>ساعات عملي</span><input id="c-pr" type="number" min="0" value="' + num(c ? c.hours_practical : 2) + '"></label>' +
         '<label class="fld"><span>الساعات المعتمدة</span><input id="c-cr" type="number" min="0" step="0.5" value="' + num(c ? c.credits : 3) + '"></label>' +
         '<label class="fld"><span>الدرجة العظمى / النهاية الصغرى</span><input id="c-grades" value="' + esc(c ? c.grades : '100 / 50') + '"></label>' +
+        '<label class="fld"><span>أستاذ المقرر</span><input id="c-prof" list="members-list" value="' + esc(c ? c.professor : '') + '"></label>' +
+        '<label class="fld"><span>القائم بتدريس النظري</span><input id="c-th-t" list="members-list" value="' + esc(c ? c.theory_teacher : '') + '"></label>' +
+        '<label class="fld"><span>القائم بتدريس التطبيقي</span><input id="c-pr-t" list="members-list" value="' + esc(c ? c.practical_teacher : '') + '"></label>' +
+        '<label class="fld"><span>عدد الشعب</span><input id="c-sec" type="number" min="1" value="' + num(c ? c.sections : 1) + '"></label>' +
         '<label class="fld full"><span>أهداف المقرر</span><textarea id="c-obj" placeholder="الأهداف التعليمية للمقرر…">' + esc(c ? c.objectives : '') + '</textarea></label>' +
         '<label class="fld full"><span>محتوى المقرر (المفردات)</span><textarea id="c-content" placeholder="موضوعات المقرر أسبوعًا بأسبوع أو بالوحدات…" style="min-height:120px">' + esc(c ? c.content : '') + '</textarea></label>' +
         '<div class="fld full"><span>طرق التقييم وتوزيع الدرجات</span><div id="c-assess">' + assessRows(c ? c.assessment : null) + '</div>' +
@@ -511,6 +579,7 @@
     var name = $('#c-name').value.trim();
     if (!name) { toast('اكتب اسم المقرر', true); return; }
     var payload = {
+      unit_id: S.unit,
       level: $('#c-level').value,
       term: $('#c-term').value.replace('الترم ', ''),
       code: $('#c-code').value.trim(),
@@ -519,6 +588,10 @@
       hours_practical: num($('#c-pr').value),
       credits: num($('#c-cr').value),
       grades: $('#c-grades').value.trim(),
+      professor: $('#c-prof').value.trim(),
+      theory_teacher: $('#c-th-t').value.trim(),
+      practical_teacher: $('#c-pr-t').value.trim(),
+      sections: num($('#c-sec').value) || 1,
       objectives: $('#c-obj').value.trim(),
       content: $('#c-content').value.trim(),
       references_text: $('#c-refs').value.trim(),
@@ -656,7 +729,7 @@
     'الحادية عشرة', 'الثانية عشرة', 'الثالثة عشرة', 'الرابعة عشرة', 'الخامسة عشرة'];
 
   function renderExams() {
-    var list = S.exams.slice().sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
+    var list = S.exams.filter(function (e) { return e.unit_id === S.unit; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
     var html = '<div class="toolbar">' +
       '<span class="hint" style="color:var(--muted);font-size:13px">' + list.length + ' امتحان</span>' +
       '<span class="grow"></span>' +
@@ -669,10 +742,10 @@
       html += '<div class="exam-list">' + list.map(function (e) {
         return '<div class="exam-card" data-act="exam-open" data-id="' + e.id + '">' +
           '<div class="top"><h4>' + esc(e.title) + '</h4><span class="badge b-' + e.exam_type + '">' + EXAM_TYPES[e.exam_type] + '</span></div>' +
-          '<div class="cell-sub">' + esc(e.course_name || '—') + '</div>' +
+          '<div class="cell-sub">' + esc(e.course_name || '—') + (e.term ? ' — الترم ' + esc(e.term) : '') + '</div>' +
           '<div class="meta">' +
             '<span>الفرقة: <b>' + esc(e.level || '—') + '</b></span>' +
-            '<span>التاريخ: <b class="mono">' + esc(e.exam_date || '—') + '</b></span>' +
+            '<span>التاريخ: <b>' + esc(arShort(e.exam_date)) + '</b></span>' +
             '<span>اللجان: <b class="mono">' + (e.committee_count || 0) + '</b></span>' +
           '</div>' +
           '<div class="row-actions" style="margin-top:12px">' +
@@ -690,7 +763,7 @@
     var lv = e ? e.level : LEVELS[0];
     function courseOpts(level, sel) {
       return '<option value="">— بدون ربط بمقرر —</option>' +
-        S.courses.filter(function (c) { return c.level === level; }).map(function (c) {
+        S.courses.filter(function (c) { return c.level === level && c.unit_id === S.unit; }).map(function (c) {
           return '<option value="' + c.id + '"' + (sel === c.id ? ' selected' : '') + '>' + esc((c.code ? c.code + ' — ' : '') + c.name) + '</option>';
         }).join('');
     }
@@ -707,6 +780,7 @@
       '<label class="fld"><span>الوقت</span><input id="e-time" value="' + esc(e ? e.start_time : '') + '" placeholder="مثال: 10:00 ص"></label>' +
       '<label class="fld"><span>المكان</span><input id="e-place" value="' + esc(e ? e.place : '') + '" placeholder="مثال: صالة الجمباز"></label>' +
       '<label class="fld"><span>عدد الطلاب في اللجنة</span><input id="e-cap" type="number" min="1" value="' + num(e ? e.students_per_committee : 20) + '"></label>' +
+      '<label class="fld"><span>الترم</span><select id="e-term">' + TERMS.map(function (t) { return '<option' + (e && e.term === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>' +
       '<label class="fld full"><span>ملاحظات</span><textarea id="e-notes" style="min-height:70px">' + esc(e ? e.notes : '') + '</textarea></label>' +
       '</div>';
     var foot = '<button class="btn btn-gold" id="e-save">حفظ</button><button class="btn btn-ghost" id="e-cancel">إلغاء</button>';
@@ -723,6 +797,7 @@
       var cname = '';
       if (cid) { var cc = S.courses.filter(function (x) { return x.id === cid; })[0]; cname = cc ? cc.name : ''; }
       var payload = {
+        unit_id: S.unit, term: $('#e-term').value,
         title: title, exam_type: $('#e-type').value, level: $('#e-level').value,
         course_id: cid, course_name: cname,
         exam_date: $('#e-date').value || null, start_time: $('#e-time').value.trim(),
@@ -786,7 +861,7 @@
       '<div style="display:flex;flex-wrap:wrap;gap:10px 26px;font-size:13.5px">' +
         '<span>المقرر: <b>' + esc(e.course_name || '—') + '</b></span>' +
         '<span>الفرقة: <b>' + esc(e.level || '—') + '</b></span>' +
-        '<span>التاريخ: <b class="mono">' + esc(e.exam_date || '—') + '</b></span>' +
+        '<span>التاريخ: <b>' + esc(arShort(e.exam_date)) + '</b></span>' +
         '<span>الوقت: <b>' + esc(e.start_time || '—') + '</b></span>' +
         '<span>المكان: <b>' + esc(e.place || '—') + '</b></span>' +
         '<span>اللجان: <b class="mono">' + X.committees.length + '</b></span>' +
@@ -1416,5 +1491,636 @@
     var r = await q('gc_committee_students').delete().eq('id', id);
     if (r.error) { toast('تعذّر الحذف', true); return; }
     renderExam(X.exam.id);
+  }
+
+  /* ================================================================
+     PART 5 — DOCX writer + official forms + minutes + members
+     ================================================================ */
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(buf) { var c = 0xFFFFFFFF; for (var i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function enc(str) { return new TextEncoder().encode(str); }
+  function zipStore(files) {
+    var chunks = [], central = [], offset = 0;
+    files.forEach(function (f) {
+      var nameB = enc(f.name), data = f.data, crc = crc32(data), n = data.length;
+      var lh = new Uint8Array(30 + nameB.length), dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+      dv.setUint32(14, crc, true); dv.setUint32(18, n, true); dv.setUint32(22, n, true);
+      dv.setUint16(26, nameB.length, true);
+      lh.set(nameB, 30);
+      chunks.push(lh, data);
+      var ch = new Uint8Array(46 + nameB.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint32(16, crc, true); cv.setUint32(20, n, true); cv.setUint32(24, n, true);
+      cv.setUint16(28, nameB.length, true); cv.setUint32(42, offset, true);
+      ch.set(nameB, 46);
+      central.push(ch);
+      offset += lh.length + n;
+    });
+    var cdSize = central.reduce(function (a, c) { return a + c.length; }, 0);
+    var eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+    return new Blob(chunks.concat(central, [eocd]), { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  }
+  function xesc(t) { return String(t == null ? '' : t).replace(/[&<>]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]; }); }
+  function wRun(text, o) {
+    o = o || {};
+    var rpr = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:rtl/>' +
+      (o.b ? '<w:b/><w:bCs/>' : '') + (o.u ? '<w:u w:val="single"/>' : '') +
+      '<w:sz w:val="' + (o.sz || 24) + '"/><w:szCs w:val="' + (o.sz || 24) + '"/></w:rPr>';
+    return String(text == null ? '' : text).split('\n').map(function (line, i) {
+      return (i ? '<w:r><w:br/></w:r>' : '') + '<w:r>' + rpr + '<w:t xml:space="preserve">' + xesc(line) + '</w:t></w:r>';
+    }).join('');
+  }
+  function wP(text, o) {
+    o = o || {};
+    var ppr = '<w:pPr><w:bidi/><w:jc w:val="' + (o.align || 'right') + '"/>' +
+      (o.space ? '<w:spacing w:before="' + o.space + '" w:after="' + o.space + '"/>' : '<w:spacing w:before="40" w:after="40"/>') + '</w:pPr>';
+    return '<w:p>' + ppr + (text === '' ? '' : wRun(text, o)) + '</w:p>';
+  }
+  function wCell(cell, w) {
+    var c = (typeof cell === 'object' && cell !== null) ? cell : { t: cell };
+    var tcpr = '<w:tcPr><w:tcW w:w="' + (w || 1200) + '" w:type="dxa"/>' +
+      (c.span ? '<w:gridSpan w:val="' + c.span + '"/>' : '') + '<w:vAlign w:val="center"/></w:tcPr>';
+    return '<w:tc>' + tcpr + wP(c.t == null ? '' : c.t, { b: c.b, sz: c.sz || 20, align: c.align || 'center' }) + '</w:tc>';
+  }
+  function wTable(rows, widths, opts) {
+    opts = opts || {};
+    var total = widths.reduce(function (a, b) { return a + b; }, 0);
+    var grid = widths.map(function (w) { return '<w:gridCol w:w="' + w + '"/>'; }).join('');
+    var borders = '<w:tblBorders><w:top w:val="single" w:sz="8" w:color="000000"/><w:left w:val="single" w:sz="8" w:color="000000"/>' +
+      '<w:bottom w:val="single" w:sz="8" w:color="000000"/><w:right w:val="single" w:sz="8" w:color="000000"/>' +
+      '<w:insideH w:val="single" w:sz="4" w:color="000000"/><w:insideV w:val="single" w:sz="4" w:color="000000"/></w:tblBorders>';
+    var body = rows.map(function (r, ri) {
+      var isHead = opts.headerRows && ri < opts.headerRows;
+      var cells = r.map(function (c, ci) {
+        var cell = (typeof c === 'object' && c !== null) ? c : { t: c };
+        if (isHead && cell.b === undefined) cell.b = true;
+        return wCell(cell, widths[ci] || 1200);
+      }).join('');
+      return '<w:tr>' + cells + '</w:tr>';
+    }).join('');
+    return '<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="' + total + '" w:type="dxa"/>' + borders +
+      '<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' + grid + '</w:tblGrid>' + body + '</w:tbl>' + wP('');
+  }
+  function buildDocx(bodyXml, landscape) {
+    var sect = landscape
+      ? '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="400" w:footer="400" w:gutter="0"/><w:bidi/></w:sectPr>'
+      : '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/><w:bidi/></w:sectPr>';
+    var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + bodyXml + sect + '</w:body></w:document>';
+    var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr>' +
+      '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:rtl/></w:rPr></w:rPrDefault>' +
+      '<w:pPrDefault><w:pPr><w:bidi/><w:spacing w:after="60"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>';
+    var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>';
+    var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+    var drels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+    return zipStore([
+      { name: '[Content_Types].xml', data: enc(ct) },
+      { name: '_rels/.rels', data: enc(rels) },
+      { name: 'word/document.xml', data: enc(doc) },
+      { name: 'word/styles.xml', data: enc(styles) },
+      { name: 'word/_rels/document.xml.rels', data: enc(drels) }
+    ]);
+  }
+  function saveDocx(name, blob) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  function docHeaderXml(subtitle) {
+    var s = S.settings;
+    var row = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="none" w:sz="0"/><w:left w:val="none" w:sz="0"/><w:bottom w:val="single" w:sz="12" w:color="0A4A3B"/><w:right w:val="none" w:sz="0"/><w:insideH w:val="none" w:sz="0"/><w:insideV w:val="none" w:sz="0"/></w:tblBorders></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/><w:gridCol w:w="3334"/></w:tblGrid><w:tr>' +
+      wCell({ t: s.university || 'جامعة طنطا', b: true, sz: 22 }, 3333) +
+      wCell({ t: s.faculty || 'كلية علوم الرياضة', b: true, sz: 22 }, 3333) +
+      wCell({ t: 'قسم: ' + (s.department || ''), b: true, sz: 20 }, 3334) +
+      '</w:tr></w:tbl>';
+    return row + wP(subtitle || '', { align: 'center', b: true, sz: 24, space: 120 });
+  }
+  function signBlockXml(extra) {
+    var s = S.settings;
+    var tbl = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="none" w:sz="0"/><w:left w:val="none" w:sz="0"/><w:bottom w:val="none" w:sz="0"/><w:right w:val="none" w:sz="0"/><w:insideH w:val="none" w:sz="0"/><w:insideV w:val="none" w:sz="0"/></w:tblBorders></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/><w:gridCol w:w="3334"/></w:tblGrid><w:tr>' +
+      wCell({ t: 'رئيس القسم\n' + (s.department || ''), b: true, sz: 18 }, 3333) +
+      wCell({ t: 'وكيل الكلية لشئون التعليم والطلاب', b: true, sz: 18 }, 3333) +
+      wCell({ t: 'يعتمد،،\nعميد الكلية', b: true, sz: 18 }, 3334) + '</w:tr><w:tr>' +
+      wCell({ t: 'أ.د/ ' + (s.head_name || 'ايمان حافظ'), sz: 20 }, 3333) +
+      wCell({ t: 'أ.د/ فاطمة بسيوني', sz: 20 }, 3333) +
+      wCell({ t: 'أ.د/ هاني سعيد عبدالمنعم', sz: 20 }, 3334) + '</w:tr></w:tbl>';
+    var extraRow = '';
+    if (extra) {
+      extraRow = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/><w:gridCol w:w="5000"/></w:tblGrid><w:tr>' +
+        wCell({ t: 'نائب رئيس الجامعة لشئون التعليم والطلاب\nأ.د/', b: true, sz: 18 }, 5000) +
+        wCell({ t: 'رئيس الجامعة\nأ.د/', b: true, sz: 18 }, 5000) + '</w:tr></w:tbl>';
+    }
+    return wP('', {}) + tbl + extraRow;
+  }
+
+  /* ---------------- official forms ---------------- */
+  var FORM_TYPES = {
+    plan: 'الخطة الدراسية للفصل الدراسي',
+    oral: 'بيان بتشكيل لجان الممتحنين — الشفوي',
+    practical: 'بيان بتشكيل لجان الممتحنين — العملي',
+    correctors: 'بيان بتشكيل لجان المصححين وواضعي الأسئلة',
+    subject: 'بيان بتشكيل لجنة المادة / الأسئلة'
+  };
+  var F = { type: 'plan', term: 'الأول' };
+
+  function examMembers() {
+    return S.members.filter(function (m) { return m.can_exams !== false && m.active !== false; });
+  }
+  function memberLabel(m) { return (m.title ? m.title + '/ ' : '') + m.name; }
+
+  function currentForm() {
+    return S.forms.find(function (f) { return f.unit_id === S.unit && f.form_type === F.type && f.term === F.term; });
+  }
+  function formRows() {
+    var f = currentForm();
+    var courses = S.courses.filter(function (c) { return c.unit_id === S.unit && c.term === F.term; });
+    if (f && f.gc_form_rows && f.gc_form_rows.length) {
+      return f.gc_form_rows.slice().sort(function (a, b) { return a.sort - b.sort; });
+    }
+    return courses.map(function (c, i) {
+      return { id: 'new-' + i, level: c.level, course_name: c.name, names: [], extra: { teacher: c.professor || '' }, sort: i };
+    });
+  }
+
+  function renderForms() {
+    var courses = S.courses.filter(function (c) { return c.unit_id === S.unit && c.term === F.term; });
+    var rows = formRows();
+    var maxNames = F.type === 'practical' ? 5 : 6;
+    var html = '<div class="toolbar">' +
+      '<select class="mini" id="f-type">' + Object.keys(FORM_TYPES).map(function (k) {
+        return '<option value="' + k + '"' + (F.type === k ? ' selected' : '') + '>' + esc(FORM_TYPES[k]) + '</option>';
+      }).join('') + '</select>' +
+      '<select class="mini" id="f-term">' + TERMS.map(function (t) {
+        return '<option value="' + t + '"' + (F.term === t ? ' selected' : '') + '>الترم ' + esc(t) + '</option>';
+      }).join('') + '</select>' +
+      '<span class="grow"></span>' +
+      '<button class="btn btn-ghost btn-sm" data-act="form-print">طباعة</button>' +
+      '<button class="btn btn-ghost btn-sm" data-act="form-save">حفظ</button>' +
+      '<button class="btn btn-gold btn-sm" data-act="form-word">تصدير Word</button>' +
+      '</div>';
+
+    html += '<div class="card"><div class="card-h"><h3>' + esc(FORM_TYPES[F.type]) + '</h3>' +
+      '<span class="hint">' + esc(unitName(S.unit)) + ' — الترم ' + esc(F.term) + ' — ' + academicYear() + '</span></div>';
+
+    if (!rows.length) {
+      html += '<div class="empty"><div class="big">▤</div><h4>لا توجد مواد في هذا الترم</h4>' +
+        '<p>أضف مواد الخطة الدراسية أولًا، وستظهر تلقائيًا في النموذج.</p>' +
+        '<button class="btn btn-gold btn-sm" data-act="plan-new">إضافة مقرر</button></div></div>';
+      $('#view').innerHTML = html;
+      wireForms(); return;
+    }
+
+    html += '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+      '<th style="width:40px">م</th><th>المستوى / الفرقة</th><th>المادة</th>';
+    if (F.type === 'plan') {
+      html += '<th>أستاذ المقرر</th><th>القائم بالنظري</th><th>القائم بالتطبيقي</th><th>عدد الشعب</th>';
+    } else if (F.type === 'correctors') {
+      html += '<th>واضعو الأسئلة</th>';
+      for (var i = 1; i <= 6; i++) html += '<th>' + i + '</th>';
+    } else if (F.type === 'subject') {
+      html += '<th>أستاذ المادة</th><th>وكيل الكلية</th><th>رئيس الكنترول</th>';
+    } else {
+      for (var j = 1; j <= maxNames; j++) html += '<th>' + j + '</th>';
+    }
+    html += '</tr></thead><tbody>';
+
+    rows.forEach(function (r, idx) {
+      html += '<tr data-row="' + idx + '"><td class="mono">' + (idx + 1) + '</td>' +
+        '<td>' + esc(r.level || '') + '</td><td class="cell-main">' + esc(r.course_name || '') + '</td>';
+      var nm = r.names || [];
+      if (F.type === 'plan') {
+        var ex = r.extra || {};
+        html += '<td><input class="mini f-in" data-k="professor" value="' + esc(ex.professor || '') + '" list="members-dl" style="width:100%"></td>' +
+          '<td><input class="mini f-in" data-k="theory" value="' + esc(ex.theory || '') + '" list="members-dl" style="width:100%"></td>' +
+          '<td><input class="mini f-in" data-k="practical" value="' + esc(ex.practical || '') + '" list="members-dl" style="width:100%"></td>' +
+          '<td><input class="mini f-in mono" data-k="sections" type="number" min="1" value="' + num(ex.sections || 1) + '" style="width:64px"></td>';
+      } else if (F.type === 'correctors') {
+        html += '<td><input class="mini f-in" data-k="planner" value="' + esc((r.extra || {}).planner || '') + '" list="members-dl" style="width:100%"></td>';
+        for (var c = 0; c < 6; c++) html += '<td><input class="mini f-name" data-n="' + c + '" value="' + esc(nm[c] || '') + '" list="members-dl" style="width:100%"></td>';
+      } else if (F.type === 'subject') {
+        var sx = r.extra || {};
+        html += '<td><input class="mini f-in" data-k="teacher" value="' + esc(sx.teacher || '') + '" list="members-dl" style="width:100%"></td>' +
+          '<td><input class="mini f-in" data-k="vice" value="' + esc(sx.vice || 'أ.د/ فاطمة بسيوني') + '" style="width:100%"></td>' +
+          '<td><input class="mini f-in" data-k="control" value="' + esc(sx.control || '') + '" list="members-dl" style="width:100%"></td>';
+      } else {
+        for (var k = 0; k < maxNames; k++) html += '<td><input class="mini f-name" data-n="' + k + '" value="' + esc(nm[k] || '') + '" list="members-dl" style="width:100%"></td>';
+      }
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>' +
+      '<p class="hint" style="margin-top:10px;font-size:12.5px;color:var(--muted)">' +
+      'قوائم الأسماء مقتصرة على الأعضاء المسموح لهم بالظهور في تشكيلات الامتحانات. عدد المواد: ' + rows.length + '</p></div>';
+    $('#view').innerHTML = html;
+    wireForms();
+  }
+  VIEWS.forms = renderForms;
+
+  function wireForms() {
+    var t = $('#f-type'), tm = $('#f-term');
+    if (t) t.addEventListener('change', function () { F.type = this.value; renderForms(); });
+    if (tm) tm.addEventListener('change', function () { F.term = this.value; renderForms(); });
+  }
+
+  function collectFormRows() {
+    var out = [];
+    $$('#view tr[data-row]').forEach(function (tr, idx) {
+      var cells = $$('.f-in', tr);
+      var extra = {}, names = [];
+      cells.forEach(function (inp) { extra[inp.dataset.k] = inp.value.trim(); });
+      $$('.f-name', tr).forEach(function (inp) { names.push(inp.value.trim()); });
+      out.push({
+        level: tr.children[1].textContent.trim(),
+        course_name: tr.children[2].textContent.trim(),
+        names: names.filter(Boolean),
+        extra: extra,
+        sort: idx
+      });
+    });
+    return out;
+  }
+
+  async function saveForm() {
+    var rows = collectFormRows();
+    var f = currentForm();
+    var payload = { unit_id: S.unit, form_type: F.type, term: F.term, academic_year: academicYear() };
+    var res;
+    if (f) res = await q('gc_forms').update(payload).eq('id', f.id).select().single();
+    else res = await q('gc_forms').insert(payload).select().single();
+    if (res.error) { toast('تعذّر الحفظ: ' + res.error.message, true); return; }
+    var fid = res.data.id;
+    await q('gc_form_rows').delete().eq('form_id', fid);
+    if (rows.length) {
+      var ins = await q('gc_form_rows').insert(rows.map(function (r) {
+        return { form_id: fid, level: r.level, course_name: r.course_name, names: r.names, extra: r.extra, sort: r.sort };
+      }));
+      if (ins.error) { toast('تعذّر حفظ الصفوف: ' + ins.error.message, true); return; }
+    }
+    await loadForms();
+    toast('تم حفظ النموذج');
+  }
+
+  function formTitleXml() {
+    var t = FORM_TYPES[F.type];
+    if (F.type === 'plan') {
+      return 'الخطة الدراسية للفصل الدراسي ' + F.term + ' للعام الجامعي ' + academicYear() + ' — وحدة (' + unitName(S.unit) + ')';
+    }
+    var tail = F.type === 'subject' ? '' : ' للفصل الدراسي ' + F.term + ' (' + academicYear() + ')';
+    return t.replace('—', '') + ' لمواد القسم' + tail;
+  }
+
+  function buildFormDocx() {
+    var rows = collectFormRows();
+    var body = docHeaderXml(formTitleXml());
+    if (F.type === 'plan') {
+      var head = [{ t: 'م' }, { t: 'المستوى / الفرقة' }, { t: 'المادة' }, { t: 'أستاذ المقرر' }, { t: 'القائم بتدريس النظري' }, { t: 'القائم بتدريس التطبيقي' }, { t: 'عدد الشعب' }];
+      var data = rows.map(function (r, i) {
+        var e = r.extra || {};
+        return [String(i + 1), r.level, r.course_name, e.professor || '', e.theory || '', e.practical || '', String(e.sections || 1)];
+      });
+      body += wTable([head].concat(data), [600, 2200, 2600, 2200, 2200, 2200, 1000], { headerRows: 1 });
+      body += signBlockXml(true);
+      return buildDocx(body, true);
+    }
+    if (F.type === 'correctors') {
+      var h2 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'واضعي الأسئلة' }];
+      for (var i = 1; i <= 6; i++) h2.push({ t: String(i) });
+      var d2 = rows.map(function (r, i) {
+        var e = r.extra || {};
+        var arr = [String(i + 1), r.level, r.course_name, e.planner || ''];
+        for (var c = 0; c < 6; c++) arr.push((r.names || [])[c] || '');
+        return arr;
+      });
+      body += wTable([h2].concat(d2), [500, 1700, 2200, 2000, 1300, 1300, 1300, 1300, 1300, 1300], { headerRows: 1 });
+      body += signBlockXml(false);
+      return buildDocx(body, true);
+    }
+    if (F.type === 'subject') {
+      var h3 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'أستاذ المادة' }, { t: 'وكيل الكلية' }, { t: 'رئيس الكنترول' }];
+      var d3 = rows.map(function (r, i) {
+        var e = r.extra || {};
+        return [String(i + 1), r.level, r.course_name, e.teacher || '', e.vice || 'أ.د/ فاطمة بسيوني', e.control || ''];
+      });
+      body += wTable([h3].concat(d3), [600, 2200, 2800, 2400, 2400, 2200], { headerRows: 1 });
+      body += signBlockXml(false);
+      return buildDocx(body, true);
+    }
+    var maxN = F.type === 'practical' ? 5 : 6;
+    var h4 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'أسماء السادة الممتحنين', span: maxN }];
+    var d4 = rows.map(function (r, i) {
+      var arr = [String(i + 1), r.level, r.course_name];
+      for (var c = 0; c < maxN; c++) arr.push((r.names || [])[c] || '');
+      return arr;
+    });
+    var widths = [500, 1800, 2300];
+    for (var w = 0; w < maxN; w++) widths.push(Math.floor(5400 / maxN));
+    body += wTable([h4].concat(d4), widths, { headerRows: 1 });
+    body += signBlockXml(false);
+    return buildDocx(body, true);
+  }
+
+  function exportFormWord() {
+    saveDocx('نموذج-' + F.type + '-' + F.term + '.docx', buildFormDocx());
+    toast('تم تصدير ملف Word');
+  }
+
+  /* ---------------- minutes ---------------- */
+  var M = { editing: null };
+  function renderMinutes() {
+    var list = (S.minutes || []).filter(function (m) { return !m.unit_id || m.unit_id === S.unit; })
+      .sort(function (a, b) { return String(b.session_date).localeCompare(String(a.session_date)); });
+    var html = '<div class="toolbar"><span class="hint" style="color:var(--muted);font-size:13px">' + list.length + ' محضر</span>' +
+      '<span class="grow"></span><button class="btn btn-gold btn-sm" data-act="min-new">+ محضر جديد</button></div>';
+    if (!list.length) {
+      html += '<div class="empty"><div class="big">✒</div><h4>لا توجد محاضر بعد</h4>' +
+        '<p>أنشئ محضر جلسة: التاريخ والحضور والموضوعات والقرارات، ويُطبع أو يُصدَّر Word بشكل رسمي.</p>' +
+        '<button class="btn btn-gold btn-sm" data-act="min-new">إنشاء محضر</button></div>';
+    } else {
+      html += '<div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+        '<th>الجلسة</th><th>التاريخ</th><th>المكان</th><th>الموضوعات</th><th>الحضور</th><th></th></tr></thead><tbody>' +
+        list.map(function (m) {
+          return '<tr><td class="cell-main">' + esc(m.session_no || 'جلسة') + '</td>' +
+            '<td>' + esc(arShort(m.session_date)) + '</td><td>' + esc(m.place || '—') + '</td>' +
+            '<td class="mono">' + (m.topics || []).length + '</td><td class="mono">' + (m.attendees || []).length + '</td>' +
+            '<td><div class="row-actions">' +
+            '<button class="icon-btn" data-act="min-edit" data-id="' + m.id + '" title="تعديل">✎</button>' +
+            '<button class="icon-btn" data-act="min-word" data-id="' + m.id + '" title="تصدير Word">⤓</button>' +
+            '<button class="icon-btn" data-act="min-print" data-id="' + m.id + '" title="طباعة">🖨</button>' +
+            '<button class="icon-btn danger" data-act="min-del" data-id="' + m.id + '" title="حذف">🗑</button>' +
+            '</div></td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }
+    $('#view').innerHTML = html;
+  }
+  VIEWS.minutes = renderMinutes;
+
+  function openMinuteEditor(id) {
+    var m = id ? (S.minutes || []).find(function (x) { return x.id === id; }) : null;
+    var att = m ? (m.attendees || []) : [];
+    var topics = m ? (m.topics || []) : [{ title: '', body: '', decision: '' }];
+    var body = '<div class="form-grid">' +
+      '<label class="fld"><span>رقم الجلسة</span><input id="mn-no" value="' + esc(m ? m.session_no : '') + '" placeholder="مثال: الجلسة رقم (٣)"></label>' +
+      '<label class="fld"><span>التاريخ</span><input id="mn-date" type="date" value="' + esc(m && m.session_date ? m.session_date : isoDate()) + '"></label>' +
+      '<label class="fld"><span>الوقت</span><input id="mn-time" value="' + esc(m ? m.session_time : '') + '" placeholder="11:00 ص"></label>' +
+      '<label class="fld"><span>المكان</span><input id="mn-place" value="' + esc(m ? m.place : '') + '" placeholder="قاعة مجلس القسم"></label>' +
+      '</div>' +
+      '<div class="fld"><span>الحضور (من قائمة الأعضاء)</span><div style="max-height:190px;overflow:auto;border:1px solid var(--line-soft);border-radius:10px;padding:8px">' +
+      S.members.map(function (mb) {
+        var on = att.indexOf(mb.id) > -1;
+        return '<label style="display:flex;gap:8px;align-items:center;padding:4px 2px"><input type="checkbox" class="mn-att" value="' + mb.id + '"' + (on ? ' checked' : '') + ' style="width:auto">' +
+          '<span>' + esc(memberLabel(mb)) + '</span></label>';
+      }).join('') + '</div></div>' +
+      '<div class="fld"><span>الموضوعات</span><div id="mn-topics">' +
+      topics.map(function (t) {
+        return '<div class="topic-row" style="border:1px solid var(--line-soft);border-radius:10px;padding:8px;margin-bottom:8px">' +
+          '<input class="mini t-title" placeholder="عنوان الموضوع" value="' + esc(t.title || '') + '" style="width:100%;margin-bottom:6px">' +
+          '<textarea class="t-body" placeholder="المناقشة" style="width:100%;min-height:56px;margin-bottom:6px">' + esc(t.body || '') + '</textarea>' +
+          '<input class="mini t-dec" placeholder="القرار / التوصية" value="' + esc(t.decision || '') + '" style="width:100%">' +
+          '<button type="button" class="btn btn-ghost btn-sm t-rm" style="margin-top:6px">حذف الموضوع</button></div>';
+      }).join('') + '</div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="mn-add-topic">+ موضوع</button></div>' +
+      '<label class="fld"><span>ملاحظات</span><textarea id="mn-notes" style="min-height:60px">' + esc(m ? m.notes : '') + '</textarea></label>';
+    var foot = '<button class="btn btn-gold" id="mn-save">حفظ</button><button class="btn btn-ghost" id="mn-cancel">إلغاء</button>';
+    openDrawer(m ? 'تعديل المحضر' : 'محضر جديد', body, foot);
+    $('#mn-cancel').addEventListener('click', closeDrawer);
+    $('#mn-add-topic').addEventListener('click', function () {
+      $('#mn-topics').insertAdjacentHTML('beforeend',
+        '<div class="topic-row" style="border:1px solid var(--line-soft);border-radius:10px;padding:8px;margin-bottom:8px">' +
+        '<input class="mini t-title" placeholder="عنوان الموضوع" style="width:100%;margin-bottom:6px">' +
+        '<textarea class="t-body" placeholder="المناقشة" style="width:100%;min-height:56px;margin-bottom:6px"></textarea>' +
+        '<input class="mini t-dec" placeholder="القرار / التوصية" style="width:100%">' +
+        '<button type="button" class="btn btn-ghost btn-sm t-rm" style="margin-top:6px">حذف الموضوع</button></div>');
+      bindTopicRemove();
+    });
+    bindTopicRemove();
+    function bindTopicRemove() {
+      $$('.t-rm').forEach(function (b) { b.onclick = function () { b.closest('.topic-row').remove(); }; });
+    }
+    $('#mn-save').addEventListener('click', async function () {
+      var payload = {
+        unit_id: S.unit, session_no: $('#mn-no').value.trim(), session_date: $('#mn-date').value || null,
+        session_time: $('#mn-time').value.trim(), place: $('#mn-place').value.trim(),
+        attendees: $$('.mn-att:checked').map(function (c) { return c.value; }),
+        topics: $$('.topic-row').map(function (r) {
+          return { title: $('.t-title', r).value.trim(), body: $('.t-body', r).value.trim(), decision: $('.t-dec', r).value.trim() };
+        }).filter(function (t) { return t.title || t.body; }),
+        notes: $('#mn-notes').value.trim()
+      };
+      var r = m ? await q('gc_minutes').update(payload).eq('id', m.id) : await q('gc_minutes').insert(payload);
+      if (r.error) { toast('تعذّر الحفظ: ' + r.error.message, true); return; }
+      await loadMinutes();
+      closeDrawer(); toast('تم حفظ المحضر'); renderMinutes();
+    });
+  }
+
+  async function loadMinutes() {
+    var r = await q('gc_minutes').select('*').order('session_date', { ascending: false });
+    if (r.error) { S.minutes = []; return; }
+    S.minutes = r.data || [];
+  }
+
+  function buildMinuteDocx(m) {
+    var s = S.settings;
+    var att = (m.attendees || []).map(function (id) {
+      var mb = S.members.find(function (x) { return x.id === id; });
+      return mb ? memberLabel(mb) : '';
+    }).filter(Boolean);
+    var body = docHeaderXml('محضر ' + (m.session_no || 'جلسة') + ' لمجلس قسم ' + (s.department || ''));
+    body += wP('بتاريخ ' + arShort(m.session_date) + (m.session_time ? ' — الساعة ' + m.session_time : '') + (m.place ? ' — ' + m.place : ''), { align: 'center', sz: 22 });
+    body += wP('الحضور:', { b: true, sz: 22, space: 80 });
+    body += wP(att.length ? att.map(function (a, i) { return (i + 1) + '. ' + a; }).join('\n') : '—', { sz: 20 });
+    body += wP('', {});
+    (m.topics || []).forEach(function (t, i) {
+      body += wP('الموضوع ' + (i + 1) + ': ' + (t.title || ''), { b: true, sz: 22, space: 60 });
+      if (t.body) body += wP(t.body, { sz: 20 });
+      if (t.decision) body += wP('القرار: ' + t.decision, { sz: 20, b: false });
+    });
+    if (m.notes) body += wP('ملاحظات: ' + m.notes, { sz: 20 });
+    body += signBlockXml(false);
+    return buildDocx(body, false);
+  }
+
+  /* ---------------- members ---------------- */
+  function renderMembers() {
+    var html = '<div class="toolbar"><span class="hint" style="color:var(--muted);font-size:13px">' + S.members.length + ' عضو</span>' +
+      '<span class="grow"></span><button class="btn btn-gold btn-sm" data-act="mb-new">+ عضو</button></div>' +
+      '<div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+      '<th style="width:44px">م</th><th>الاسم</th><th>اللقب</th><th>الوحدات والصلاحية</th><th>الخطة</th><th>التشكيلات</th><th></th></tr></thead><tbody>' +
+      S.members.map(function (m, i) {
+        var ms = S.memberships.filter(function (x) { return x.member_id === m.id; });
+        return '<tr><td class="mono">' + (i + 1) + '</td><td class="cell-main">' + esc(m.name) + '</td><td>' + esc(m.title || '') + '</td>' +
+          '<td>' + (ms.length ? ms.map(function (x) {
+            var role = { admin: 'أدمن وحدة', editor: 'يعدّل', viewer: 'يشوف' }[x.role] || x.role;
+            return '<span class="badge b-soft" style="margin-inline-end:4px">' + esc(unitName(x.unit_id)) + ' — ' + role + '</span>';
+          }).join('') : '<span class="cell-sub">غير معيَّن</span>') + '</td>' +
+          '<td>' + (m.can_plan === false ? '✕' : '✓') + '</td><td>' + (m.can_exams === false ? '✕' : '✓') + '</td>' +
+          '<td><div class="row-actions"><button class="icon-btn" data-act="mb-edit" data-id="' + m.id + '" title="تعديل">✎</button></div></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+    $('#view').innerHTML = html;
+  }
+  VIEWS.members = renderMembers;
+
+  function openMemberEditor(id) {
+    var m = id ? S.members.find(function (x) { return x.id === id; }) : null;
+    var ms = m ? S.memberships.filter(function (x) { return x.member_id === m.id; }) : [];
+    var body = '<div class="form-grid">' +
+      '<label class="fld"><span>الاسم</span><input id="mb-name" value="' + esc(m ? m.name : '') + '"></label>' +
+      '<label class="fld"><span>اللقب</span><input id="mb-title" value="' + esc(m ? m.title : '') + '" placeholder="أ.د / أ.م.د / د / كابتن"></label>' +
+      '</div>' +
+      '<div class="fld"><span>يظهر في</span>' +
+      '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mb-plan"' + (!m || m.can_plan !== false ? ' checked' : '') + ' style="width:auto"> الخطة الدراسية</label>' +
+      '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mb-exams"' + (!m || m.can_exams !== false ? ' checked' : '') + ' style="width:auto"> تشكيلات الامتحانات</label></div>' +
+      '<div class="fld"><span>العضوية في الوحدات</span><div id="mb-units">' +
+      S.units.map(function (u) {
+        var cur = ms.find(function (x) { return x.unit_id === u.id; });
+        return '<div style="display:flex;gap:8px;align-items:center;padding:4px 0">' +
+          '<label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" class="mb-ck" value="' + u.id + '"' + (cur ? ' checked' : '') + ' style="width:auto"> ' + esc(u.name) + '</label>' +
+          '<select class="mini mb-role" data-unit="' + u.id + '">' +
+          ['viewer', 'editor', 'admin'].map(function (r) {
+            var lbl = { viewer: 'يشوف', editor: 'يعدّل', admin: 'أدمن وحدة' }[r];
+            return '<option value="' + r + '"' + (cur && cur.role === r ? ' selected' : '') + '>' + lbl + '</option>';
+          }).join('') + '</select></div>';
+      }).join('') + '</div></div>';
+    var foot = '<button class="btn btn-gold" id="mb-save">حفظ</button><button class="btn btn-ghost" id="mb-cancel">إلغاء</button>' +
+      (m ? '<button class="btn btn-danger" id="mb-del" style="margin-inline-start:auto">حذف</button>' : '');
+    openDrawer(m ? 'تعديل عضو' : 'عضو جديد', body, foot);
+    $('#mb-cancel').addEventListener('click', closeDrawer);
+    if (m) $('#mb-del').addEventListener('click', async function () {
+      if (!confirmBox('حذف «' + m.name + '»؟')) return;
+      var r = await q('gc_members').delete().eq('id', m.id);
+      if (r.error) { toast('تعذّر الحذف', true); return; }
+      await loadMembers(); closeDrawer(); renderMembers(); toast('تم الحذف');
+    });
+    $('#mb-save').addEventListener('click', async function () {
+      var payload = {
+        name: $('#mb-name').value.trim(), title: $('#mb-title').value.trim(),
+        can_plan: $('#mb-plan').checked, can_exams: $('#mb-exams').checked
+      };
+      if (!payload.name) { toast('اكتب الاسم', true); return; }
+      var r = m ? await q('gc_members').update(payload).eq('id', m.id).select().single()
+                : await q('gc_members').insert(payload).select().single();
+      if (r.error) { toast('تعذّر الحفظ: ' + r.error.message, true); return; }
+      var mid = r.data.id;
+      await q('gc_memberships').delete().eq('member_id', mid);
+      var rows = [];
+      $$('.mb-ck:checked').forEach(function (c) {
+        var role = $('.mb-role[data-unit="' + c.value + '"]').value;
+        rows.push({ member_id: mid, unit_id: c.value, role: role });
+      });
+      if (rows.length) await q('gc_memberships').insert(rows);
+      await loadMembers();
+      closeDrawer(); renderMembers(); toast('تم الحفظ');
+    });
+  }
+
+  /* ---------------- action wiring (v2) ---------------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]');
+    if (!t) return;
+    var a = t.dataset.act, id = t.dataset.id;
+    switch (a) {
+      case 'form-save': saveForm(); break;
+      case 'form-word': exportFormWord(); break;
+      case 'form-print': printForm(); break;
+      case 'min-new': openMinuteEditor(null); break;
+      case 'min-edit': openMinuteEditor(id); break;
+      case 'min-del': deleteMinute(id); break;
+      case 'min-word': {
+        var mm = (S.minutes || []).find(function (x) { return x.id === id; });
+        if (mm) saveDocx('محضر-' + (mm.session_date || '') + '.docx', buildMinuteDocx(mm));
+        break;
+      }
+      case 'min-print': {
+        var mp = (S.minutes || []).find(function (x) { return x.id === id; });
+        if (mp) printMinute(mp);
+        break;
+      }
+      case 'mb-new': openMemberEditor(null); break;
+      case 'mb-edit': openMemberEditor(id); break;
+    }
+  });
+
+  async function deleteMinute(id) {
+    if (!confirmBox('حذف المحضر؟')) return;
+    var r = await q('gc_minutes').delete().eq('id', id);
+    if (r.error) { toast('تعذّر الحذف', true); return; }
+    await loadMinutes(); renderMinutes(); toast('تم الحذف');
+  }
+
+  function printForm() {
+    var rows = collectFormRows();
+    var s = S.settings;
+    var head = '<div class="p-head"><div class="u">' + esc(s.university || '') + '</div><div class="f">' + esc(s.faculty || '') + '</div>' +
+      '<div class="d">' + esc(s.department || '') + '</div></div>' +
+      '<div class="p-title">' + esc(formTitleXml()) + '</div>';
+    var tbl = '';
+    if (F.type === 'plan') {
+      tbl = '<table class="p-tbl"><thead><tr><th>م</th><th>المستوى/الفرقة</th><th>المادة</th><th>أستاذ المقرر</th><th>القائم بالنظري</th><th>القائم بالتطبيقي</th><th>عدد الشعب</th></tr></thead><tbody>' +
+        rows.map(function (r, i) { var e = r.extra || {}; return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.course_name) + '</td><td>' + esc(e.professor || '') + '</td><td>' + esc(e.theory || '') + '</td><td>' + esc(e.practical || '') + '</td><td class="c">' + num(e.sections || 1) + '</td></tr>'; }).join('') + '</tbody></table>';
+    } else if (F.type === 'subject') {
+      tbl = '<table class="p-tbl"><thead><tr><th>م</th><th>الفرقة</th><th>المادة</th><th>أستاذ المادة</th><th>وكيل الكلية</th><th>رئيس الكنترول</th></tr></thead><tbody>' +
+        rows.map(function (r, i) { var e = r.extra || {}; return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.course_name) + '</td><td>' + esc(e.teacher || '') + '</td><td>' + esc(e.vice || '') + '</td><td>' + esc(e.control || '') + '</td></tr>'; }).join('') + '</tbody></table>';
+    } else {
+      var n = F.type === 'practical' ? 5 : 6;
+      var h = '<tr><th>م</th><th>الفرقة</th><th>المادة</th>' + (F.type === 'correctors' ? '<th>واضعي الأسئلة</th>' : '') + Array.from({ length: n }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') + '</tr>';
+      tbl = '<table class="p-tbl"><thead>' + h + '</thead><tbody>' +
+        rows.map(function (r, i) {
+          var e = r.extra || {};
+          return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.course_name) + '</td>' +
+            (F.type === 'correctors' ? '<td>' + esc(e.planner || '') + '</td>' : '') +
+            Array.from({ length: n }, function (_, c) { return '<td>' + esc((r.names || [])[c] || '') + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>';
+    }
+    doPrint('<div class="p-doc">' + head + tbl + signBlockHtml() + '</div>');
+  }
+
+  function signBlockHtml() {
+    var s = S.settings;
+    return '<div class="p-sign">' +
+      '<div><div class="ln">رئيس القسم<br>' + esc(s.department || '') + '</div><div>أ.د/ ' + esc(s.head_name || '') + '</div></div>' +
+      '<div><div class="ln">وكيل الكلية لشئون التعليم والطلاب</div><div>أ.د/ فاطمة بسيوني</div></div>' +
+      '<div><div class="ln">يعتمد،، عميد الكلية</div><div>أ.د/ هاني سعيد عبدالمنعم</div></div></div>';
+  }
+
+  function printMinute(m) {
+    var s = S.settings;
+    var att = (m.attendees || []).map(function (id) {
+      var mb = S.members.find(function (x) { return x.id === id; });
+      return mb ? memberLabel(mb) : '';
+    }).filter(Boolean);
+    var html = '<div class="p-doc">' + printHead() +
+      '<div class="p-title">محضر ' + esc(m.session_no || 'جلسة') + '</div>' +
+      '<div class="p-sub">' + esc(arShort(m.session_date)) + (m.session_time ? ' — ' + esc(m.session_time) : '') + (m.place ? ' — ' + esc(m.place) : '') + '</div>' +
+      '<p class="p-note"><b>الحضور:</b> ' + (att.length ? esc(att.join('، ')) : '—') + '</p>' +
+      (m.topics || []).map(function (t, i) {
+        return '<p class="p-note"><b>الموضوع ' + (i + 1) + ': ' + esc(t.title || '') + '</b><br>' + nl2br(t.body || '') +
+          (t.decision ? '<br><b>القرار:</b> ' + esc(t.decision) : '') + '</p>';
+      }).join('') +
+      (m.notes ? '<p class="p-note"><b>ملاحظات:</b> ' + nl2br(m.notes) + '</p>' : '') +
+      signBlockHtml() + '</div>';
+    doPrint(html);
   }
 })();
