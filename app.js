@@ -164,7 +164,7 @@
       var mem = S.members.find(function (x) { return x.id === m.member_id; });
       return mem && mem.user_id === S.me.id;
     }).map(function (m) { return m.unit_id; });
-    return ids.length ? ids : S.units.map(function (u) { return u.id; });
+    return ids;
   }
   function visibleUnits() {
     var ids = myUnitIds();
@@ -422,7 +422,7 @@
   function academicYear() {
     var d = new Date(), y = d.getFullYear();
     var start = d.getMonth() >= 8 ? y : y - 1;
-    return start + ' / ' + (start + 1);
+    return '\u200E' + start + ' - ' + (start + 1) + '\u200E';
   }
 
   /* ---------------- plan view ---------------- */
@@ -1622,17 +1622,17 @@
     var s = S.settings;
     var tbl = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="none" w:sz="0"/><w:left w:val="none" w:sz="0"/><w:bottom w:val="none" w:sz="0"/><w:right w:val="none" w:sz="0"/><w:insideH w:val="none" w:sz="0"/><w:insideV w:val="none" w:sz="0"/></w:tblBorders></w:tblPr>' +
       '<w:tblGrid><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/><w:gridCol w:w="3334"/></w:tblGrid><w:tr>' +
-      wCell({ t: 'رئيس القسم\n' + (s.department || ''), b: true, sz: 18 }, 3333) +
+      wCell({ t: 'رئيس القسم', b: true, sz: 18 }, 3333) +
       wCell({ t: 'وكيل الكلية لشئون التعليم والطلاب', b: true, sz: 18 }, 3333) +
-      wCell({ t: 'يعتمد،،\nعميد الكلية', b: true, sz: 18 }, 3334) + '</w:tr><w:tr>' +
+      wCell({ t: 'يعتمد،، عميد الكلية', b: true, sz: 18 }, 3334) + '</w:tr><w:tr>' +
       wCell({ t: 'أ.د/ ' + (s.head_name || 'ايمان حافظ'), sz: 20 }, 3333) +
       wCell({ t: 'أ.د/ فاطمة بسيوني', sz: 20 }, 3333) +
       wCell({ t: 'أ.د/ هاني سعيد عبدالمنعم', sz: 20 }, 3334) + '</w:tr></w:tbl>';
     var extraRow = '';
     if (extra) {
       extraRow = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/><w:gridCol w:w="5000"/></w:tblGrid><w:tr>' +
-        wCell({ t: 'نائب رئيس الجامعة لشئون التعليم والطلاب\nأ.د/', b: true, sz: 18 }, 5000) +
-        wCell({ t: 'رئيس الجامعة\nأ.د/', b: true, sz: 18 }, 5000) + '</w:tr></w:tbl>';
+        wCell({ t: 'نائب رئيس الجامعة لشئون التعليم والطلاب — أ.د/', b: true, sz: 18 }, 5000) +
+        wCell({ t: 'رئيس الجامعة — أ.د/', b: true, sz: 18 }, 5000) + '</w:tr></w:tbl>';
     }
     return wP('', {}) + tbl + extraRow;
   }
@@ -1694,19 +1694,23 @@
       wireForms(); return;
     }
 
+    var mergeN = (F.type === 'practical') ? 5 : 6;
+    if (F.type === 'oral' || F.type === 'practical' || F.type === 'correctors') {
+      html += '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+        '<th rowspan="2" style="width:40px">م</th><th rowspan="2">المستوى / الفرقة</th><th rowspan="2">المادة</th>' +
+        (F.type === 'correctors' ? '<th rowspan="2">واضعي الأسئلة</th>' : '') +
+        '<th colspan="' + mergeN + '">' + (F.type === 'correctors' ? 'أسماء السادة المصححين' : 'أسماء السادة الممتحنين') + '</th></tr><tr>' +
+        Array.from({ length: mergeN }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    } else {
     html += '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
       '<th style="width:40px">م</th><th>المستوى / الفرقة</th><th>المادة</th>';
     if (F.type === 'plan') {
       html += '<th>أستاذ المقرر</th><th>القائم بالنظري</th><th>القائم بالتطبيقي</th><th>عدد الشعب</th>';
-    } else if (F.type === 'correctors') {
-      html += '<th>واضعو الأسئلة</th>';
-      for (var i = 1; i <= 6; i++) html += '<th>' + i + '</th>';
     } else if (F.type === 'subject') {
       html += '<th>أستاذ المادة</th><th>وكيل الكلية</th><th>رئيس الكنترول</th>';
-    } else {
-      for (var j = 1; j <= maxNames; j++) html += '<th>' + j + '</th>';
     }
     html += '</tr></thead><tbody>';
+    }
 
     rows.forEach(function (r, idx) {
       html += '<tr data-row="' + idx + '"><td class="mono">' + (idx + 1) + '</td>' +
@@ -1830,6 +1834,8 @@
     }
     var maxN = F.type === 'practical' ? 5 : 6;
     var h4 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'أسماء السادة الممتحنين', span: maxN }];
+    var h4b = [{ t: '' }, { t: '' }, { t: '' }];
+    for (var nn = 1; nn <= maxN; nn++) h4b.push({ t: String(nn) });
     var d4 = rows.map(function (r, i) {
       var arr = [String(i + 1), r.level, r.course_name];
       for (var c = 0; c < maxN; c++) arr.push((r.names || [])[c] || '');
@@ -1837,7 +1843,7 @@
     });
     var widths = [500, 1800, 2300];
     for (var w = 0; w < maxN; w++) widths.push(Math.floor(5400 / maxN));
-    body += wTable([h4].concat(d4), widths, { headerRows: 1 });
+    body += wTable([h4, h4b].concat(d4), widths, { headerRows: 2 });
     body += signBlockXml(false);
     return buildDocx(body, true);
   }
@@ -2085,8 +2091,12 @@
         rows.map(function (r, i) { var e = r.extra || {}; return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.course_name) + '</td><td>' + esc(e.teacher || '') + '</td><td>' + esc(e.vice || '') + '</td><td>' + esc(e.control || '') + '</td></tr>'; }).join('') + '</tbody></table>';
     } else {
       var n = F.type === 'practical' ? 5 : 6;
-      var h = '<tr><th>م</th><th>الفرقة</th><th>المادة</th>' + (F.type === 'correctors' ? '<th>واضعي الأسئلة</th>' : '') + Array.from({ length: n }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') + '</tr>';
-      tbl = '<table class="p-tbl"><thead>' + h + '</thead><tbody>' +
+      var spanTitle = F.type === 'correctors' ? 'أسماء السادة المصححين' : 'أسماء السادة الممتحنين';
+      var h0 = '<tr><th rowspan="2">م</th><th rowspan="2">الفرقة / المستوى</th><th rowspan="2">المادة</th>' +
+        (F.type === 'correctors' ? '<th rowspan="2">واضعي الأسئلة</th>' : '') +
+        '<th colspan="' + n + '">' + spanTitle + '</th></tr>';
+      var h = '<tr>' + Array.from({ length: n }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') + '</tr>';
+      tbl = '<table class="p-tbl"><thead>' + h0 + h + '</thead><tbody>' +
         rows.map(function (r, i) {
           var e = r.extra || {};
           return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.course_name) + '</td>' +
