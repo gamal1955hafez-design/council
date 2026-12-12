@@ -114,9 +114,23 @@
     S.settings = o;
   }
   async function loadCourses() {
-    var r = await q('gc_courses').select('*').order('level').order('sort');
+    var r = await q('gc_courses').select('*').order('sort');
     if (r.error) throw r.error;
-    S.courses = r.data || [];
+    var r2 = await q('gc_course_units').select('*').order('sort');
+    if (r2.error) throw r2.error;
+    S.courseMasters = r.data || [];
+    S.offerings = r2.data || [];
+    var byId = {};
+    S.courseMasters.forEach(function (c) { byId[c.id] = c; });
+    S.courses = S.offerings.map(function (o) {
+      var m = byId[o.course_id] || {};
+      var row = {};
+      Object.keys(m).forEach(function (k) { row[k] = m[k]; });
+      Object.keys(o).forEach(function (k) { if (o[k] !== null && o[k] !== undefined) row[k] = o[k]; });
+      row.id = o.id;
+      row.course_id = o.course_id;
+      return row;
+    });
   }
   async function loadStaff() {
     var r = await q('gc_staff').select('*').order('sort').order('name');
@@ -583,10 +597,8 @@
   async function saveCourse(id) {
     var name = $('#c-name').value.trim();
     if (!name) { toast('اكتب اسم المقرر', true); return; }
-    var payload = {
-      unit_id: S.unit,
-      level: $('#c-level').value,
-      term: $('#c-term').value.replace('الترم ', ''),
+    var cur = id ? S.courses.filter(function (x) { return x.id === id; })[0] : null;
+    var master = {
       code: $('#c-code').value.trim(),
       uni_code: $('#c-ucode').value.trim(),
       fac_code: $('#c-fcode').value.trim(),
@@ -596,18 +608,31 @@
       hours_practical: num($('#c-pr').value),
       credits: num($('#c-cr').value),
       grades: $('#c-grades').value.trim(),
-      professor: $('#c-prof').value.trim(),
-      theory_teacher: $('#c-th-t').value.trim(),
-      practical_teacher: $('#c-pr-t').value.trim(),
-      sections: num($('#c-sec').value) || 1,
       objectives: $('#c-obj').value.trim(),
       content: $('#c-content').value.trim(),
       references_text: $('#c-refs').value.trim(),
       assessment: readAssess(),
       notes: $('#c-notes').value.trim()
     };
+    var offering = {
+      unit_id: S.unit,
+      level: $('#c-level').value,
+      term: $('#c-term').value.replace('الترم ', ''),
+      professor: $('#c-prof').value.trim(),
+      theory_teacher: $('#c-th-t').value.trim(),
+      practical_teacher: $('#c-pr-t').value.trim(),
+      sections: num($('#c-sec').value) || 1
+    };
     var btn = $('#c-save'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
-    var r = id ? await q('gc_courses').update(payload).eq('id', id) : await q('gc_courses').insert(payload);
+    var r;
+    if (cur && cur.course_id) {
+      r = await q('gc_courses').update(master).eq('id', cur.course_id);
+      if (!r.error) r = await q('gc_course_units').update(offering).eq('id', cur.id);
+    } else {
+      var ins = await q('gc_courses').insert(master).select('id').single();
+      if (ins.error) { r = ins; }
+      else { offering.course_id = ins.data.id; r = await q('gc_course_units').insert(offering); }
+    }
     btn.disabled = false; btn.textContent = 'حفظ';
     if (r.error) { toast('تعذّر الحفظ: ' + r.error.message, true); return; }
     await loadCourses();
@@ -617,9 +642,11 @@
   }
 
   async function deleteCourse(c) {
-    if (!confirmBox('حذف المقرر «' + c.name + '» نهائيًا؟')) return;
-    var r = await q('gc_courses').delete().eq('id', c.id);
+    if (!confirmBox('حذف المقرر «' + c.name + '» من خطة الوحدة دي؟')) return;
+    var r = await q('gc_course_units').delete().eq('id', c.id);
     if (r.error) { toast('تعذّر الحذف: ' + r.error.message, true); return; }
+    var others = S.courses.filter(function (x) { return x.course_id && x.course_id === c.course_id && x.id !== c.id; });
+    if (c.course_id && !others.length) await q('gc_courses').delete().eq('id', c.course_id);
     await loadCourses();
     closeDrawer();
     toast('تم حذف المقرر');
@@ -785,15 +812,19 @@
         line: idx + 1,
         uni: cells[0] || '', fac: cells[1] || '', dept: cells[2] || '', code: cells[3] || '',
         name: cells[4] || '', credits: biNum(cells[5]), th: biNum(cells[6]), pr: biNum(cells[7]),
-        term: biTerm(cells[8]), level: biLevel(cells[9]), unit: biUnit(cells[10] || ''),
+        term: biTerm(cells[8]), level: biLevel(cells[9]), unit: '', units: [],
         unitRaw: cells[10] || '', errs: []
       };
+      var uNames = String(cells[10] || '').split(/[+\/،,]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!uNames.length) { r.units = [S.unit]; r.unit = S.unit; r.unitNote = 'الوحدة الحالية'; }
+      else {
+        var bad = [];
+        uNames.forEach(function (n) { var uid = biUnit(n); if (uid) { if (r.units.indexOf(uid) < 0) r.units.push(uid); } else bad.push(n); });
+        r.unit = r.units[0] || '';
+        if (bad.length) r.errs.push('وحدة غير معروفة: ' + bad.join('، '));
+      }
       if (!r.name) r.errs.push('اسم المقرر ناقص');
       if (!r.code) r.errs.push('كود المقرر ناقص');
-      if (!r.unit) {
-        if (String(cells[10] || '').trim()) r.errs.push('وحدة غير معروفة: ' + r.unitRaw);
-        else { r.unit = S.unit; r.unitNote = 'الوحدة الحالية'; }
-      }
       if (!r.level) r.errs.push('الفرقة غير واضحة');
       if (!r.term) {
         if (String(cells[8] || '').trim()) r.errs.push('الترم غير واضح: ' + cells[8]);
@@ -830,7 +861,7 @@
           '<td class="mono">' + r.line + '</td>' +
           '<td>' + (good ? '<span class="badge b-oral">جاهز</span>' : '<span class="badge" style="background:rgba(168,65,47,.12);color:#a8412f">مشكلة</span>') + '</td>' +
           '<td class="mono">' + esc(r.code || '—') + '</td>' +
-          '<td>' + esc(r.name || '—') + '<div class="cell-sub">' + esc(unitName(r.unit)) + (r.unitNote ? ' (' + r.unitNote + ')' : '') + '</div></td>' +
+          '<td>' + esc(r.name || '—') + '<div class="cell-sub">' + esc((r.units || []).map(unitName).join(' + ')) + (r.unitNote ? ' (' + r.unitNote + ')' : '') + '</div></td>' +
           '<td class="mono">' + (r.credits === null ? '—' : num(r.credits)) + '/' + (r.th === null ? '—' : num(r.th)) + '/' + (r.pr === null ? '—' : num(r.pr)) + '</td>' +
           '<td>' + esc(r.term || '—') + (r.termNote ? '<div class="cell-sub">(' + r.termNote + ')</div>' : '') + '</td>' +
           '<td>' + esc(String(r.level || '—').replace('الفرقة ', '')) + '</td>' +
@@ -867,20 +898,32 @@
     var ready = BI.rows.filter(function (r) { return !r.errs.length; });
     if (!ready.length) { toast('مفيش صفوف جاهزة للحفظ — صلّح اللي فيه مشاكل', true); return; }
     var btn = $('#bi-save'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
-    var payload = ready.map(function (r, i) {
+    var masters = ready.map(function (r, i) {
       return {
-        unit_id: r.unit, level: r.level, term: r.term, code: r.code,
+        level: r.level, term: r.term, code: r.code,
         uni_code: r.uni, fac_code: r.fac, dept_code: r.dept,
         name: r.name, credits: r.credits, hours_theory: r.th, hours_practical: r.pr,
-        grades: '100 / 50', sections: 1, assessment: [], sort: i
+        grades: '100 / 50', assessment: [], sort: i
       };
     });
-    var res = await q('gc_courses').insert(payload);
+    var res = await q('gc_courses').insert(masters).select('id,name');
+    if (res.error) { btn.disabled = false; btn.textContent = 'حفظ الصفوف الجاهزة'; toast('تعذّر الحفظ: ' + res.error.message, true); return; }
+    var idByName = {};
+    (res.data || []).forEach(function (m) { idByName[m.name] = m.id; });
+    var offers = [];
+    ready.forEach(function (r, i) {
+      var cid = idByName[r.name];
+      if (!cid) return;
+      (r.units && r.units.length ? r.units : [r.unit]).forEach(function (uid) {
+        offers.push({ course_id: cid, unit_id: uid, level: r.level, term: r.term, sections: 1, sort: i });
+      });
+    });
+    var res2 = offers.length ? await q('gc_course_units').insert(offers) : { error: null };
     btn.disabled = false; btn.textContent = 'حفظ الصفوف الجاهزة';
-    if (res.error) { toast('تعذّر الحفظ: ' + res.error.message, true); return; }
+    if (res2.error) { toast('اتحفظت المقررات لكن الربط بالوحدات فشل: ' + res2.error.message, true); return; }
     await loadCourses();
     closeDrawer();
-    toast('تم حفظ ' + ready.length + ' مقررًا');
+    toast('تم حفظ ' + ready.length + ' مقررًا في ' + offers.length + ' وحدة');
     renderPlan();
   }
 
@@ -942,7 +985,7 @@
     function courseOpts(level, sel) {
       return '<option value="">— بدون ربط بمقرر —</option>' +
         S.courses.filter(function (c) { return c.level === level && c.unit_id === S.unit; }).map(function (c) {
-          return '<option value="' + c.id + '"' + (sel === c.id ? ' selected' : '') + '>' + esc((c.code ? c.code + ' — ' : '') + c.name) + '</option>';
+          return '<option value="' + (c.course_id || c.id) + '"' + (sel === (c.course_id || c.id) ? ' selected' : '') + '>' + esc((c.code ? c.code + ' — ' : '') + c.name) + '</option>';
         }).join('');
     }
     var body = '<div class="form-grid">' +
@@ -973,7 +1016,7 @@
       if (!title) { toast('اكتب عنوان الامتحان', true); return; }
       var cid = $('#e-course').value || null;
       var cname = '';
-      if (cid) { var cc = S.courses.filter(function (x) { return x.id === cid; })[0]; cname = cc ? cc.name : ''; }
+      if (cid) { var cc = S.courses.filter(function (x) { return (x.course_id || x.id) === cid; })[0]; cname = cc ? cc.name : ''; }
       var payload = {
         unit_id: S.unit, term: $('#e-term').value,
         title: title, exam_type: $('#e-type').value, level: $('#e-level').value,
