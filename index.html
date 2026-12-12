@@ -39,6 +39,11 @@
       <p class="login-err" id="login-err" hidden></p>
     </form>
     <p class="login-foot">الدخول مخصص لأعضاء مجلس القسم</p>
+    <div class="about-dept">
+      <p>قسم الجمباز والتمرينات والتعبير الحركي والعروض الرياضية — كلية علوم الرياضة.</p>
+      <p>يضم القسم وحدات: تمرينات بنين، تمرينات بنات، تعبير حركي بنات، جمباز بنين، جمباز بنات، ولكل وحدة خطتها الدراسية وتشكيلات لجان امتحاناتها.</p>
+      <p>هذا الموقع أداة عمل داخلية لمجلس القسم: إعداد الخطة الدراسية، وتشكيلات لجان الممتحنين والمصححين، ومحاضر الجلسات، وتصديرها في صورة نماذج رسمية.</p>
+    </div>
   </div>
 </div>
 
@@ -63,11 +68,18 @@
     <nav class="nav" id="nav">
       <button class="nav-item" data-view="dashboard"><i class="ic">◈</i><span>الرئيسية</span></button>
       <button class="nav-item" data-view="plan"><i class="ic">▤</i><span>الخطة الدراسية</span></button>
+      <button class="nav-item" data-view="forms"><i class="ic">▦</i><span>النماذج الرسمية</span></button>
       <button class="nav-item" data-view="exams"><i class="ic">▣</i><span>تشكيلات الامتحانات</span></button>
+      <button class="nav-item" data-view="minutes"><i class="ic">✒</i><span>المحاضر</span></button>
       <button class="nav-item" data-view="students"><i class="ic">◍</i><span>الطلاب</span></button>
-      <button class="nav-item" data-view="staff"><i class="ic">✦</i><span>أعضاء اللجان</span></button>
+      <button class="nav-item" data-view="members"><i class="ic">✦</i><span>أعضاء القسم</span></button>
       <button class="nav-item" data-view="settings"><i class="ic">⚙</i><span>الحساب والإعدادات</span></button>
     </nav>
+
+    <div class="unit-box">
+      <span class="unit-lbl">الوحدة الحالية</span>
+      <div id="unit-switch"></div>
+    </div>
 
     <div class="side-foot">
       <div class="who">
@@ -106,6 +118,7 @@
 </div>
 
 <div id="toast" class="toast" hidden></div>
+<datalist id="members-dl"></datalist>
 <div id="print-root" class="print-root"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
