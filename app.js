@@ -1368,6 +1368,8 @@
           '<label class="fld full"><span>القسم</span><input id="set-dept" value="' + esc(st.department || '') + '"></label>' +
           '<label class="fld"><span>اسم رئيس القسم</span><input id="set-head" value="' + esc(st.head_name || '') + '" placeholder="أ.د/ ..."></label>' +
           '<label class="fld"><span>الصفة</span><input id="set-headtitle" value="' + esc(st.head_title || '') + '"></label>' +
+          '<label class="fld"><span>وكيل الكلية لشئون التعليم والطلاب</span><input id="set-vice" value="' + esc(st.vice_dean || '') + '"></label>' +
+          '<label class="fld"><span>عميد الكلية</span><input id="set-dean" value="' + esc(st.dean || '') + '"></label>' +
         '</div>' +
         '<button class="btn btn-gold btn-sm" id="set-save" style="margin-top:12px">حفظ الترويسة</button></div>';
 
@@ -1410,7 +1412,9 @@
           { key: 'faculty', value: $('#set-fac').value.trim() },
           { key: 'department', value: $('#set-dept').value.trim() },
           { key: 'head_name', value: $('#set-head').value.trim() },
-          { key: 'head_title', value: $('#set-headtitle').value.trim() }
+          { key: 'head_title', value: $('#set-headtitle').value.trim() },
+          { key: 'vice_dean', value: $('#set-vice').value.trim() },
+          { key: 'dean', value: $('#set-dean').value.trim() }
         ];
         var r = await q('gc_settings').upsert(rows);
         if (r.error) { toast('تعذّر الحفظ: ' + r.error.message, true); return; }
@@ -1626,9 +1630,9 @@
       wCell({ t: 'رئيس القسم', b: true, sz: 18 }, 3333) +
       wCell({ t: 'وكيل الكلية لشئون التعليم والطلاب', b: true, sz: 18 }, 3333) +
       wCell({ t: 'يعتمد،، عميد الكلية', b: true, sz: 18 }, 3334) + '</w:tr><w:tr>' +
-      wCell({ t: 'أ.د/ ' + (s.head_name || 'ايمان حافظ'), sz: 20 }, 3333) +
-      wCell({ t: 'أ.د/ فاطمة بسيوني', sz: 20 }, 3333) +
-      wCell({ t: 'أ.د/ هاني سعيد عبدالمنعم', sz: 20 }, 3334) + '</w:tr>';
+      wCell({ t: 'أ.د/ ' + (s.head_name || ''), sz: 20 }, 3333) +
+      wCell({ t: (s.vice_dean || ''), sz: 20 }, 3333) +
+      wCell({ t: (s.dean || ''), sz: 20 }, 3334) + '</w:tr>';
     if (extra) {
       rows += '<w:tr>' + wCell({ t: '', sz: 18 }, 3333) +
         wCell({ t: 'نائب رئيس الجامعة لشئون التعليم والطلاب', b: true, sz: 18 }, 3333) +
@@ -1729,7 +1733,7 @@
       } else if (F.type === 'subject') {
         var sx = r.extra || {};
         html += '<td><input class="mini f-in" data-k="teacher" value="' + esc(sx.teacher || '') + '" list="members-dl" style="width:100%"></td>' +
-          '<td><input class="mini f-in" data-k="vice" value="' + esc(sx.vice || 'أ.د/ فاطمة بسيوني') + '" style="width:100%"></td>' +
+          '<td><input class="mini f-in" data-k="vice" value="' + esc(sx.vice || S.settings.vice_dean || '') + '" style="width:100%"></td>' +
           '<td><input class="mini f-in" data-k="control" value="' + esc(sx.control || '') + '" list="members-dl" style="width:100%"></td>';
       } else {
         for (var k = 0; k < maxNames; k++) html += '<td><input class="mini f-name" data-n="' + k + '" value="' + esc(nm[k] || '') + '" list="members-dl" style="width:100%"></td>';
@@ -1827,7 +1831,7 @@
       var h3 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'أستاذ المادة' }, { t: 'وكيل الكلية' }, { t: 'رئيس الكنترول' }];
       var d3 = rows.map(function (r, i) {
         var e = r.extra || {};
-        return [String(i + 1), r.level, r.course_name, e.teacher || '', e.vice || 'أ.د/ فاطمة بسيوني', e.control || ''];
+        return [String(i + 1), r.level, r.course_name, e.teacher || '', e.vice || S.settings.vice_dean || '', e.control || ''];
       });
       body += wTable([h3].concat(d3), [600, 2200, 2800, 2400, 2400, 2200], { headerRows: 1 });
       body += signBlockXml(false);
@@ -2112,8 +2116,8 @@
     var s = S.settings;
     return '<div class="p-sign">' +
       '<div><div class="ln">رئيس القسم<br>' + esc(s.department || '') + '</div><div>أ.د/ ' + esc(s.head_name || '') + '</div></div>' +
-      '<div><div class="ln">وكيل الكلية لشئون التعليم والطلاب</div><div>أ.د/ فاطمة بسيوني</div></div>' +
-      '<div><div class="ln">يعتمد،، عميد الكلية</div><div>أ.د/ هاني سعيد عبدالمنعم</div></div></div>';
+      '<div><div class="ln">وكيل الكلية لشئون التعليم والطلاب</div><div>' + esc(S.settings.vice_dean || '') + '</div></div>' +
+      '<div><div class="ln">يعتمد،، عميد الكلية</div><div>' + esc(S.settings.dean || '') + '</div></div></div>';
   }
 
   function printMinute(m) {
