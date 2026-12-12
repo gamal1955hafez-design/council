@@ -822,21 +822,19 @@
       ' صف — جاهز للحفظ: <b>' + ok + '</b> — فيه مشكلة: <b style="color:#a8412f">' + (rows.length - ok) + '</b>' +
       ' — ترم أول: <b>' + t1 + '</b> — ترم تاني: <b>' + (ok - t1) + '</b>' +
       '<br>مقررات الترم الأول بتتحفظ بس مش بتظهر في خطة الترم التاني.</p>' +
-      '<div class="tbl-wrap" style="max-height:300px;overflow:auto"><table class="tbl"><thead><tr>' +
-      '<th>#</th><th>الحالة</th><th>الوحدة</th><th>الكود</th><th>اسم المقرر</th><th>معتمد</th><th>نظري</th><th>تطبيقي</th><th>الترم</th><th>الفرقة</th><th>ملاحظة</th>' +
+      '<div class="tbl-wrap" style="max-height:320px;overflow:auto"><table class="tbl" style="font-size:12px"><thead><tr>' +
+      '<th style="width:26px">#</th><th style="width:64px">الحالة</th><th>الكود</th><th>اسم المقرر</th><th style="width:74px">معتمد/نظري/عملي</th><th style="width:60px">الترم</th><th style="width:74px">الفرقة</th><th>ملاحظة</th>' +
       '</tr></thead><tbody>' + rows.map(function (r) {
         var good = !r.errs.length;
         return '<tr>' +
           '<td class="mono">' + r.line + '</td>' +
           '<td>' + (good ? '<span class="badge b-oral">جاهز</span>' : '<span class="badge" style="background:rgba(168,65,47,.12);color:#a8412f">مشكلة</span>') + '</td>' +
-          '<td>' + esc(unitName(r.unit)) + (r.unitNote ? ' <span class="cell-sub">(' + r.unitNote + ')</span>' : '') + '</td>' +
-          '<td class="mono">' + esc(r.code) + '</td><td>' + esc(r.name) + '</td>' +
-          '<td class="mono">' + (r.credits === null ? '—' : num(r.credits)) + '</td>' +
-          '<td class="mono">' + (r.th === null ? '—' : num(r.th)) + '</td>' +
-          '<td class="mono">' + (r.pr === null ? '—' : num(r.pr)) + '</td>' +
-          '<td>' + esc(r.term || '—') + (r.termNote ? ' <span class="cell-sub">(' + r.termNote + ')</span>' : '') + '</td>' +
-          '<td>' + esc(r.level || '—') + '</td>' +
-          '<td style="font-size:12px;color:#a8412f">' + esc(r.errs.join(' — ')) + '</td></tr>';
+          '<td class="mono">' + esc(r.code || '—') + '</td>' +
+          '<td>' + esc(r.name || '—') + '<div class="cell-sub">' + esc(unitName(r.unit)) + (r.unitNote ? ' (' + r.unitNote + ')' : '') + '</div></td>' +
+          '<td class="mono">' + (r.credits === null ? '—' : num(r.credits)) + '/' + (r.th === null ? '—' : num(r.th)) + '/' + (r.pr === null ? '—' : num(r.pr)) + '</td>' +
+          '<td>' + esc(r.term || '—') + (r.termNote ? '<div class="cell-sub">(' + r.termNote + ')</div>' : '') + '</td>' +
+          '<td>' + esc(String(r.level || '—').replace('الفرقة ', '')) + '</td>' +
+          '<td style="font-size:11.5px;color:#a8412f">' + esc(r.errs.join(' — ')) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     $('#bi-out').innerHTML = html;
   }
