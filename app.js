@@ -156,6 +156,10 @@
   async function loadExams() {
     var r = await q('gc_exams').select('*,gc_committees(id)').order('created_at', { ascending: false });
     if (r.error) throw r.error;
+    var rc = await q('gc_committees').select('*');
+    S.committees = rc.error ? [] : (rc.data || []);
+    var rm = await q('gc_committee_members').select('*');
+    S.cmembers = rm.error ? [] : (rm.data || []);
     S.exams = (r.data || []).map(function (e) {
       e.committee_count = (e.gc_committees || []).length;
       delete e.gc_committees;
@@ -1072,32 +1076,69 @@
   var ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة',
     'الحادية عشرة', 'الثانية عشرة', 'الثالثة عشرة', 'الرابعة عشرة', 'الخامسة عشرة'];
 
+  var FORMATION_TYPES = ['oral', 'practical', 'correctors', 'subject'];
+
+  function examFor(c, type) {
+    var cid = c.course_id || c.id;
+    return S.exams.filter(function (e) {
+      return e.unit_id === S.unit && e.exam_type === type && e.course_id === cid && e.level === c.level;
+    })[0];
+  }
+
+  async function ensureExamFor(c, type) {
+    var ex = examFor(c, type);
+    if (ex) return ex.id;
+    var r = await q('gc_exams').insert({
+      unit_id: S.unit, term: c.term, title: c.name + ' — ' + EXAM_TYPES[type], exam_type: type,
+      level: c.level, course_id: c.course_id || c.id, course_name: c.name,
+      students_per_committee: 20, notes: ''
+    }).select('id').single();
+    if (r.error) { toast('تعذّر الإنشاء: ' + r.error.message, true); return null; }
+    await loadExams();
+    return r.data.id;
+  }
+
+  function examCourseCard(c) {
+    var body = FORMATION_TYPES.map(function (t) {
+      var ex = examFor(c, t);
+      var comms = ex ? (S.committees || []).filter(function (k) { return k.exam_id === ex.id; }) : [];
+      var list = comms.length
+        ? '<ul class="ex-comm-list">' + comms.map(function (k) {
+            var n = (S.cmembers || []).filter(function (m) { return m.committee_id === k.id; }).length;
+            return '<li><button class="link-btn" data-act="exam-open" data-id="' + ex.id + '">' + esc(k.name) + '</button>' +
+              ' <span class="mono">(' + n + ' عضو)</span></li>';
+          }).join('') + '</ul>'
+        : '<div class="ex-empty">لا توجد لجان بعد</div>';
+      return '<div class="ex-type">' +
+        '<div class="ex-type-h">' + esc(EXAM_TYPES[t]) + '</div>' + list +
+        '<button class="btn btn-ghost btn-sm ex-add" data-act="exam-add" data-oid="' + c.id + '" data-type="' + t + '">إضافة لجنة</button>' +
+        '</div>';
+    }).join('');
+    return '<div class="cc-card ex-course"><div class="cc-head"><b>' + esc(c.name) + '</b>' +
+      '<div class="cc-meta mono">' + esc(c.code || '') + (c.code ? ' · ' : '') + esc(c.level || '') + ' · الترم ' + esc(c.term || '') + '</div></div>' +
+      body + '</div>';
+  }
+
   function renderExams() {
-    var list = S.exams.filter(function (e) { return e.unit_id === S.unit; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
-    var html = membersNotice('exams') + '<div class="toolbar">' +
-      '<span class="hint" style="color:var(--muted);font-size:13px">' + list.length + ' امتحان</span>' +
-      '<span class="grow"></span>' +
-      '<button class="btn btn-gold btn-sm" data-act="exam-new">+ امتحان جديد</button></div>';
-    if (!list.length) {
-      html += '<div class="empty"><div class="big">▣</div><h4>لا توجد تشكيلات امتحانات</h4>' +
-        '<p>أنشئ امتحانًا شفويًا أو عمليًا أو تحريريًا، ثم وزّع الطلاب على اللجان وأضف أعضاء كل لجنة.</p>' +
-        '<button class="btn btn-gold btn-sm" data-act="exam-new">إنشاء امتحان</button></div>';
-    } else {
-      html += '<div class="exam-list">' + list.map(function (e) {
-        return '<div class="exam-card" data-act="exam-open" data-id="' + e.id + '">' +
-          '<div class="top"><h4>' + esc(e.title) + '</h4><span class="badge b-' + e.exam_type + '">' + EXAM_TYPES[e.exam_type] + '</span></div>' +
-          '<div class="cell-sub">' + esc(e.course_name || '—') + (e.term ? ' — الترم ' + esc(e.term) : '') + '</div>' +
-          '<div class="meta">' +
-            '<span>الفرقة: <b>' + esc(e.level || '—') + '</b></span>' +
-            '<span>التاريخ: <b>' + esc(arShort(e.exam_date)) + '</b></span>' +
-            '<span>اللجان: <b class="mono">' + (e.committee_count || 0) + '</b></span>' +
-          '</div>' +
-          '<div class="row-actions" style="margin-top:12px">' +
-            '<button class="icon-btn" data-act="exam-edit" data-id="' + e.id + '" title="تعديل">✎</button>' +
-            '<button class="icon-btn danger" data-act="exam-del" data-id="' + e.id + '" title="حذف">🗑</button>' +
-          '</div></div>';
-      }).join('') + '</div>';
+    var rows = S.courses.filter(function (c) { return c.unit_id === S.unit; }).slice().sort(function (a, b) {
+      var li = LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level);
+      if (li) return li;
+      return String(a.code || a.name).localeCompare(String(b.code || b.name), 'ar');
+    });
+    var html = membersNotice('exams');
+    if (!rows.length) {
+      html += '<div class="empty"><div class="big">▣</div><h4>لا توجد مقررات في الوحدة</h4>' +
+        '<p>أضف مقررات الوحدة من صفحة الخطة الدراسية أولًا.</p></div>';
+      $('#view').innerHTML = html;
+      return;
     }
+    var groups = {};
+    rows.forEach(function (c) { (groups[c.level] = groups[c.level] || []).push(c); });
+    LEVELS.forEach(function (lv) {
+      if (!groups[lv]) return;
+      html += '<div class="cc-group"><h3 class="cc-group-h">' + esc(lv) + ' <span class="mono">(' + groups[lv].length + ')</span></h3>' +
+        groups[lv].map(examCourseCard).join('') + '</div>';
+    });
     $('#view').innerHTML = html;
   }
   VIEWS.exams = renderExams;
@@ -1843,6 +1884,19 @@
       case 'exam-back': go('exams'); break;
       case 'exam-distribute': openDistribute(); break;
       case 'exam-add-committee': openCommitteeEditor(null); break;
+      case 'exam-add': {
+        var oc = S.courses.filter(function (x) { return x.id === t.dataset.oid; })[0];
+        var tp = t.dataset.type;
+        if (oc) {
+          (async function () {
+            var exId = await ensureExamFor(oc, tp);
+            if (!exId) return;
+            await renderExam(exId);
+            openCommitteeEditor(null);
+          })();
+        }
+        break;
+      }
       case 'exam-print-all': printAllCommittees(); break;
       case 'exam-print-summary': printSummary(); break;
       case 'com-edit': openCommitteeEditor(id); break;
