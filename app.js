@@ -40,7 +40,7 @@
     view: 'dashboard',
     param: null,
     planLevel: 'all',
-    planTerm: 'الثاني',
+    planTerm: 'all',
     planQuery: '',
     studLevel: LEVELS[0],
     studQuery: ''
@@ -502,67 +502,74 @@
     });
   }
 
+  function teacherOptions(sel) {
+    var pool = unitMembers('plan');
+    var cur = String(sel || '').trim();
+    var list = pool.map(function (m) {
+      var label = (m.title ? m.title + '/ ' : '') + m.name;
+      return '<option value="' + esc(label) + '"' + (cur === label ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+    var known = pool.some(function (m) { return ((m.title ? m.title + '/ ' : '') + m.name) === cur; });
+    return '<option value="">— بدون —</option>' + list + (cur && !known ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>' : '');
+  }
+
+  function planCard(c) {
+    return '<div class="cc-card" data-id="' + c.id + '">' +
+      '<div class="cc-head"><b>' + esc(c.name) + '</b>' +
+        '<div class="cc-meta mono">' + esc(c.code || '') + (c.code ? ' · ' : '') + esc(c.level || '') + ' · الترم ' + esc(c.term || '') + '</div></div>' +
+      '<label class="cc-fld"><span>أستاذ المادة</span><select data-f="professor">' + teacherOptions(c.professor) + '</select></label>' +
+      '<label class="cc-fld"><span>القائم بالتدريس — نظري</span><select data-f="theory_teacher">' + teacherOptions(c.theory_teacher) + '</select></label>' +
+      '<label class="cc-fld"><span>القائم بالتدريس — تطبيقي</span><select data-f="practical_teacher">' + teacherOptions(c.practical_teacher) + '</select></label>' +
+      '<div class="cc-actions">' +
+        '<button class="btn btn-gold" data-act="plan-save-teachers">حفظ</button>' +
+        '<button class="btn btn-ghost" data-act="plan-edit" data-id="' + c.id + '">تعديل بيانات المقرر</button>' +
+      '</div></div>';
+  }
+
   function renderPlan() {
-    var rows = planFiltered();
-    var html = membersNotice('plan') + '' +
-      '<div class="toolbar">' +
-        '<select class="mini" id="plan-level">' +
-          '<option value="all">كل الفرق</option>' +
-          LEVELS.map(function (l) { return '<option value="' + esc(l) + '"' + (S.planLevel === l ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') +
-        '</select>' +
+    var rows = planFiltered().slice().sort(function (a, b) {
+      var li = LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level);
+      if (li) return li;
+      return String(a.code || a.name).localeCompare(String(b.code || b.name), 'ar');
+    });
+    var html = membersNotice('plan');
+    html += '<details class="plan-tools"><summary>بحث وتصدير</summary><div class="toolbar">' +
+        '<input class="search grow" id="plan-q" placeholder="ابحث باسم المقرر أو الكود…" value="' + esc(S.planQuery) + '">' +
         '<select class="mini" id="plan-term">' +
-          '<option value="all">كل الترمات</option>' +
+          '<option value="all"' + (S.planTerm === 'all' ? ' selected' : '') + '>كل الترمات</option>' +
           TERMS.map(function (t) { return '<option value="' + esc(t) + '"' + (S.planTerm === t ? ' selected' : '') + '>الترم ' + esc(t) + '</option>'; }).join('') +
         '</select>' +
-        '<input class="search grow" id="plan-q" placeholder="ابحث باسم المقرر أو الكود…" value="' + esc(S.planQuery) + '">' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-csv">تصدير Excel</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-word">تصدير Word</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-word-form">تشكيل الخطة (Word)</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-print">طباعة</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-import">استيراد جماعي</button>' +
-        '<button class="btn btn-gold btn-sm" data-act="plan-new">+ مقرر جديد</button>' +
-      '</div>';
+        '<button class="btn btn-ghost btn-sm" data-act="plan-new">+ مقرر جديد</button>' +
+      '</div></details>';
 
     if (!rows.length) {
       html += '<div class="empty"><div class="big">▤</div><h4>لا توجد مقررات</h4>' +
-        '<p>' + (S.courses.length ? 'لا توجد مقررات مطابقة للبحث.' : 'أضف أول مقرر بكوده وساعاته وأهدافه ومحتواه.') + '</p>' +
+        '<p>أضف أول مقرر بكوده وساعاته وأهدافه ومحتواه.</p>' +
         '<button class="btn btn-gold btn-sm" data-act="plan-new">إضافة مقرر</button></div>';
     } else {
-      html += '<div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap"><table class="tbl"><thead><tr>' +
-        '<th>المادة</th><th>المستوى / الفرقة</th><th>أستاذ المقرر</th><th>القائم بالنظري</th><th>القائم بالتطبيقي</th><th>الشعب</th><th>نظري/عملي</th><th></th>' +
-        '</tr></thead><tbody>' +
-        rows.map(function (c) {
-          return '<tr>' +
-            '<td><span class="cell-main">' + esc(c.name) + '</span>' +
-              '<div class="cell-sub mono">' + esc(fullCode(c)) + (fullCode(c) ? ' — ' : '') + 'الترم ' + esc(c.term || '') + '</div></td>' +
-            '<td>' + esc(c.level) + '</td>' +
-            '<td>' + esc(c.professor || '—') + '</td>' +
-            '<td>' + esc(c.theory_teacher || '—') + '</td>' +
-            '<td>' + esc(c.practical_teacher || '—') + '</td>' +
-            '<td class="mono">' + num(c.sections) + '</td>' +
-            '<td class="mono">' + num(c.hours_theory) + ' / ' + num(c.hours_practical) + '</td>' +
-            '<td><div class="row-actions">' +
-              '<button class="btn btn-ghost btn-sm" data-act="plan-teachers" data-id="' + c.id + '" title="تحديد أستاذ المادة والقائمين بالتدريس">تحديد الدكاترة</button>' +
-              '<button class="icon-btn" data-act="plan-edit" data-id="' + c.id + '" title="تعديل بيانات المقرر">✎</button>' +
-              '<button class="icon-btn danger" data-act="plan-del" data-id="' + c.id + '" title="حذف">🗑</button>' +
-            '</div></td></tr>';
-        }).join('') +
-        '</tbody></table></div></div>' +
-        '<p class="hint" style="margin-top:10px;color:var(--muted);font-size:12.5px">' +
-          rows.length + ' مقرر — إجمالي الساعات: نظري ' +
-          rows.reduce(function (a, c) { return a + num(c.hours_theory); }, 0) + ' / عملي ' +
-          rows.reduce(function (a, c) { return a + num(c.hours_practical); }, 0) + '</p>';
+      var groups = {};
+      rows.forEach(function (c) { (groups[c.level] = groups[c.level] || []).push(c); });
+      LEVELS.forEach(function (lv) {
+        if (!groups[lv]) return;
+        html += '<div class="cc-group"><h3 class="cc-group-h">' + esc(lv) + ' <span class="mono">(' + groups[lv].length + ')</span></h3>' +
+          groups[lv].map(planCard).join('') + '</div>';
+      });
     }
     $('#view').innerHTML = html;
     refreshMembersDl('plan');
-
-    $('#plan-level').addEventListener('change', function () { S.planLevel = this.value; renderPlan(); });
-    $('#plan-term').addEventListener('change', function () { S.planTerm = this.value; renderPlan(); });
-    $('#plan-q').addEventListener('input', function () {
+    var qEl = $('#plan-q');
+    if (qEl) qEl.addEventListener('input', function () {
       S.planQuery = this.value;
       clearTimeout(renderPlan._t);
-      renderPlan._t = setTimeout(function () { renderPlan(); $('#plan-q').focus(); }, 250);
+      renderPlan._t = setTimeout(function () { renderPlan(); var q2 = $('#plan-q'); if (q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } }, 300);
     });
+    var tEl = $('#plan-term');
+    if (tEl) tEl.addEventListener('change', function () { S.planTerm = this.value; renderPlan(); });
   }
   VIEWS.plan = renderPlan;
 
@@ -574,6 +581,23 @@
         '<input class="a-w mono" type="number" min="0" max="100" value="' + num(r.w) + '" placeholder="%">' +
         '<button type="button" class="icon-btn danger a-rm" title="حذف">✕</button></div>';
     }).join('');
+  }
+
+  async function saveTeachersFromCard(btn) {
+    var card = btn.closest('.cc-card');
+    if (!card) return;
+    var payload = {
+      professor: card.querySelector('[data-f=professor]').value,
+      theory_teacher: card.querySelector('[data-f=theory_teacher]').value,
+      practical_teacher: card.querySelector('[data-f=practical_teacher]').value
+    };
+    btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+    var r = await q('gc_course_units').update(payload).eq('id', card.dataset.id);
+    btn.disabled = false; btn.textContent = 'حفظ';
+    if (r.error) { toast('تعذّر الحفظ: ' + r.error.message, true); return; }
+    toast('تم حفظ الدكاترة');
+    btn.textContent = 'تم الحفظ ✓';
+    setTimeout(function () { btn.textContent = 'حفظ'; }, 2000);
   }
 
   function openTeachers(id) {
@@ -1025,6 +1049,7 @@
     if (a === 'plan-new') openCourseEditor(null);
     if (a === 'plan-edit') openCourseEditor(t.dataset.id);
     if (a === 'plan-teachers') openTeachers(t.dataset.id);
+    if (a === 'plan-save-teachers') saveTeachersFromCard(t);
     if (a === 'plan-del') {
       var c = S.courses.filter(function (x) { return x.id === t.dataset.id; })[0];
       if (c) deleteCourse(c);
