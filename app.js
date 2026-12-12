@@ -731,7 +731,7 @@
 
   function renderExams() {
     var list = S.exams.filter(function (e) { return e.unit_id === S.unit; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
-    var html = '<div class="toolbar">' +
+    var html = membersNotice('exams') + '<div class="toolbar">' +
       '<span class="hint" style="color:var(--muted);font-size:13px">' + list.length + ' امتحان</span>' +
       '<span class="grow"></span>' +
       '<button class="btn btn-gold btn-sm" data-act="exam-new">+ امتحان جديد</button></div>';
