@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>مجلس قسم الجمباز والتمرينات والتعبير الحركي والعروض الرياضية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ شاشة الدخول ============ -->
+<div id="login" class="login-wrap">
+  <div class="login-card">
+    <div class="emblem emblem-lg" aria-hidden="true">
+      <svg viewBox="0 0 100 100" role="img">
+        <circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/>
+        <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="2.4"/>
+        <path d="M32 66c8-2 12-8 10-14-2-6-9-7-12-2-3 5 1 10 7 9 9-2 14-12 12-21" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="62" cy="31" r="3.2" fill="currentColor"/>
+        <path d="M26 74c16 6 34 6 48-2" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".7"/>
+      </svg>
+    </div>
+    <h1>مجلس قسم الجمباز والتمرينات<br>والتعبير الحركي والعروض الرياضية</h1>
+    <p class="login-sub">نظام إدارة الخطة الدراسية وتشكيلات الامتحانات</p>
+    <form id="login-form" autocomplete="on">
+      <label class="fld">
+        <span>اسم المستخدم أو البريد</span>
+        <input id="login-user" type="text" required autocomplete="username" placeholder="اسم المستخدم">
+      </label>
+      <label class="fld">
+        <span>كلمة المرور</span>
+        <input id="login-pass" type="password" required autocomplete="current-password" placeholder="••••••••">
+      </label>
+      <button class="btn btn-gold btn-block" type="submit" id="login-btn">دخول</button>
+      <p class="login-err" id="login-err" hidden></p>
+    </form>
+    <p class="login-foot">الدخول مخصص لأعضاء مجلس القسم</p>
+  </div>
+</div>
+
+<!-- ============ التطبيق ============ -->
+<div id="app" hidden>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="emblem emblem-sm" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/>
+          <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="2.6"/>
+          <path d="M32 66c8-2 12-8 10-14-2-6-9-7-12-2-3 5 1 10 7 9 9-2 14-12 12-21" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="62" cy="31" r="3.2" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="brand-txt">
+        <strong>مجلس القسم</strong>
+        <span id="brand-dept">الجمباز والتمرينات والتعبير الحركي</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-item" data-view="dashboard"><i class="ic">◈</i><span>الرئيسية</span></button>
+      <button class="nav-item" data-view="plan"><i class="ic">▤</i><span>الخطة الدراسية</span></button>
+      <button class="nav-item" data-view="exams"><i class="ic">▣</i><span>تشكيلات الامتحانات</span></button>
+      <button class="nav-item" data-view="students"><i class="ic">◍</i><span>الطلاب</span></button>
+      <button class="nav-item" data-view="staff"><i class="ic">✦</i><span>أعضاء اللجان</span></button>
+      <button class="nav-item" data-view="settings"><i class="ic">⚙</i><span>الحساب والإعدادات</span></button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="who">
+        <span class="who-dot"></span>
+        <div>
+          <strong id="who-name">—</strong>
+          <span id="who-role">—</span>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="logout-btn">خروج</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h2 id="page-title">الرئيسية</h2>
+        <p id="page-sub"></p>
+      </div>
+      <div class="topbar-actions" id="page-actions"></div>
+    </header>
+    <div id="view" class="view"></div>
+  </div>
+</div>
+
+<!-- ============ نافذة / درج التحرير ============ -->
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-panel" role="dialog" aria-modal="true">
+    <div class="drawer-head">
+      <h3 id="drawer-title">—</h3>
+      <button class="x-btn" id="drawer-close" aria-label="إغلاق">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-foot" id="drawer-foot"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<div id="print-root" class="print-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
