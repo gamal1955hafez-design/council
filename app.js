@@ -513,6 +513,7 @@
         '<input class="search grow" id="plan-q" placeholder="ابحث باسم المقرر أو الكود…" value="' + esc(S.planQuery) + '">' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-csv">تصدير Excel</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-word">تصدير Word</button>' +
+        '<button class="btn btn-ghost btn-sm" data-act="plan-word-form">تشكيل الخطة (Word)</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-print">طباعة</button>' +
         '<button class="btn btn-ghost btn-sm" data-act="plan-import">استيراد جماعي</button>' +
         '<button class="btn btn-gold btn-sm" data-act="plan-new">+ مقرر جديد</button>' +
@@ -987,6 +988,12 @@
     if (a === 'plan-print') printPlan(S.planLevel);
     if (a === 'plan-csv') exportPlanCSV();
     if (a === 'plan-word') exportPlanWord();
+    if (a === 'plan-word-form') {
+      var blob = buildPlanDocx();
+      if (!blob) { toast('لا توجد مقررات للتصدير', true); return; }
+      saveDocx('تشكيل-الخطة-الدراسية.docx', blob);
+      toast('تم تصدير نموذج تشكيل الخطة');
+    }
     if (a === 'plan-import') openBulkImport();
   });
 
@@ -1905,6 +1912,37 @@
       { name: 'word/_rels/document.xml.rels', data: enc(drels) }
     ]);
   }
+  function buildPlanDocx() {
+    var rows = planFiltered();
+    if (!rows.length) return null;
+    var ay = academicYear();
+    var out = '';
+    rows.forEach(function (c, idx) {
+      if (idx) out += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+      var termTxt = c.term ? ('الفصل الدراسي ' + c.term) : '';
+      out += docHeaderXml('تشكيل الخطة الدراسية مقرر ' + (c.name || '') + (c.level ? ' — ' + c.level : '') + ' — ' + termTxt + ' ' + ay);
+      var th = String(c.theory_teacher || '').split(/[،,؛;]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      var pr = String(c.practical_teacher || '').split(/[،,؛;]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      var n = Math.max(1, th.length, pr.length);
+      var body = [];
+      for (var i = 0; i < n; i++) {
+        body.push([
+          { t: i === 0 ? (c.level || '') : '', b: i === 0 },
+          { t: i === 0 ? (c.professor || '') : '' },
+          { t: th[i] || '' },
+          { t: pr[i] || '' },
+          { t: i === 0 ? num(c.hours_theory) : '' },
+          { t: i === 0 ? num(c.hours_practical) : '' }
+        ]);
+      }
+      var head = [{ t: 'المستوى', b: true }, { t: 'أستاذ المادة', b: true }, { t: 'القائم بالتدريس — نظري', b: true },
+        { t: 'القائم بالتدريس — عملي', b: true }, { t: 'ساعات نظري', b: true }, { t: 'ساعات عملي', b: true }];
+      out += wTable([head].concat(body), [1100, 1700, 2100, 2100, 1000, 1000], { headerRows: 1 });
+      out += signBlockXml(false);
+    });
+    return buildDocx(out, false);
+  }
+
   function saveDocx(name, blob) {
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
