@@ -181,7 +181,11 @@
   }
   async function loadAll() {
     await Promise.all([loadSettings(), loadCourses(), loadStaff(), loadStudents(), loadExams(), loadUnits(), loadMembers(), loadForms(), loadMinutes(), loadCommitteeNames()]);
-    if (!S.unit && S.units.length) S.unit = S.units[0].id;
+    var allowed = myUnitIds();
+    if (!S.unit || allowed.indexOf(S.unit) === -1) {
+      var vu = visibleUnits();
+      S.unit = vu.length ? vu[0].id : (allowed.length ? allowed[0] : (S.units.length ? S.units[0].id : null));
+    }
   }
   function myUnitIds() {
     if (S.me && S.me.role === 'admin') return S.units.map(function (u) { return u.id; });
@@ -312,7 +316,7 @@
       go(S.view === 'exam' ? 'exams' : S.view);
     });
     var dl = document.getElementById('members-dl');
-    if (dl) dl.innerHTML = S.members.map(function (m) { return '<option value="' + esc((m.title ? m.title + '/ ' : '') + m.name) + '">'; }).join('');
+    if (dl) dl.innerHTML = unitMembers('plan').map(function (m) { return '<option value="' + esc((m.title ? m.title + '/ ' : '') + m.name) + '">'; }).join('');
   }
 
   function applyBrand() {
