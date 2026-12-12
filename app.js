@@ -542,7 +542,8 @@
             '<td class="mono">' + num(c.sections) + '</td>' +
             '<td class="mono">' + num(c.hours_theory) + ' / ' + num(c.hours_practical) + '</td>' +
             '<td><div class="row-actions">' +
-              '<button class="icon-btn" data-act="plan-edit" data-id="' + c.id + '" title="تعديل">✎</button>' +
+              '<button class="btn btn-ghost btn-sm" data-act="plan-teachers" data-id="' + c.id + '" title="تحديد أستاذ المادة والقائمين بالتدريس">تحديد الدكاترة</button>' +
+              '<button class="icon-btn" data-act="plan-edit" data-id="' + c.id + '" title="تعديل بيانات المقرر">✎</button>' +
               '<button class="icon-btn danger" data-act="plan-del" data-id="' + c.id + '" title="حذف">🗑</button>' +
             '</div></td></tr>';
         }).join('') +
@@ -573,6 +574,44 @@
         '<input class="a-w mono" type="number" min="0" max="100" value="' + num(r.w) + '" placeholder="%">' +
         '<button type="button" class="icon-btn danger a-rm" title="حذف">✕</button></div>';
     }).join('');
+  }
+
+  function openTeachers(id) {
+    var c = S.courses.filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    var pool = unitMembers('plan');
+    function opts(sel) {
+      return '<option value="">— بدون —</option>' + pool.map(function (m) {
+        var label = (m.title ? m.title + '/ ' : '') + m.name;
+        return '<option value="' + esc(label) + '"' + (String(sel || '').trim() === label ? ' selected' : '') + '>' + esc(label) + '</option>';
+      }).join('');
+    }
+    var body = '<p class="hint" style="font-size:13px;margin:0 0 12px">اختر من أعضاء الوحدة: ' + esc(unitName(S.unit)) + ' — المقرر: <b>' + esc(c.name) + '</b> (' + esc(c.level || '') + ')</p>' +
+      '<div class="form-grid">' +
+        '<label class="fld full"><span>أستاذ المادة</span><select id="t-prof">' + opts(c.professor) + '</select></label>' +
+        '<label class="fld full"><span>القائم بتدريس النظري</span><select id="t-th">' + opts(c.theory_teacher) + '</select></label>' +
+        '<label class="fld full"><span>القائم بتدريس التطبيقي</span><select id="t-pr">' + opts(c.practical_teacher) + '</select></label>' +
+        '<label class="fld"><span>عدد الشعب</span><input id="t-sec" type="number" min="1" value="' + num(c.sections || 1) + '"></label>' +
+      '</div>' +
+      '<p class="hint" style="font-size:12.5px;color:var(--muted);margin-top:8px">لو المقرر له أكتر من قائم بالتدريس، اكتب الأسماء مفصولة بفاصلة من «تعديل بيانات المقرر».</p>';
+    var foot = '<button class="btn btn-gold" id="t-save">حفظ</button><button class="btn btn-ghost" id="t-cancel">إلغاء</button>';
+    openDrawer('تحديد الدكاترة', body, foot);
+    $('#t-cancel').addEventListener('click', closeDrawer);
+    $('#t-save').addEventListener('click', async function () {
+      var payload = {
+        professor: $('#t-prof').value,
+        theory_teacher: $('#t-th').value,
+        practical_teacher: $('#t-pr').value,
+        sections: num($('#t-sec').value) || 1
+      };
+      var btn = $('#t-save'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+      var r = await q('gc_course_units').update(payload).eq('id', c.id);
+      btn.disabled = false; btn.textContent = 'حفظ';
+      if (r.error) { toast('تعذّر الحفظ: ' + r.error.message, true); return; }
+      await loadCourses();
+      closeDrawer(); toast('تم تحديد الدكاترة');
+      renderPlan();
+    });
   }
 
   function openCourseEditor(id) {
@@ -985,6 +1024,7 @@
     var a = t.dataset.act;
     if (a === 'plan-new') openCourseEditor(null);
     if (a === 'plan-edit') openCourseEditor(t.dataset.id);
+    if (a === 'plan-teachers') openTeachers(t.dataset.id);
     if (a === 'plan-del') {
       var c = S.courses.filter(function (x) { return x.id === t.dataset.id; })[0];
       if (c) deleteCourse(c);
@@ -1132,7 +1172,7 @@
       '<button class="btn btn-ghost btn-sm" data-act="exam-back">رجوع</button>' +
       '<button class="btn btn-ghost btn-sm" data-act="exam-edit" data-id="' + e.id + '">تعديل البيانات</button>' +
       '<button class="btn btn-ghost btn-sm" data-act="exam-distribute">توزيع الطلاب</button>' +
-      '<button class="btn btn-ghost btn-sm" data-act="exam-add-committee">+ لجنة</button>' +
+      '<button class="btn btn-gold btn-sm" data-act="exam-add-committee">إضافة لجنة</button>' +
       '<button class="btn btn-ghost btn-sm" data-act="exam-print-all">طباعة الكشوف</button>' +
       '<button class="btn btn-gold btn-sm" data-act="exam-print-summary">الكشف العام</button>';
 
@@ -1163,7 +1203,7 @@
             '<button class="icon-btn danger" data-act="com-del" data-id="' + c.id + '" title="حذف اللجنة">🗑</button>' +
           '</div></div>' +
         '<div class="committee-b">' +
-          '<div><div class="mini-h">أعضاء اللجنة <button class="btn btn-ghost btn-sm" data-act="mem-add" data-id="' + c.id + '" style="margin-inline-start:auto">+ عضو</button></div>' +
+          '<div><div class="mini-h">أعضاء اللجنة <button class="btn btn-ghost btn-sm" data-act="mem-add" data-id="' + c.id + '" style="margin-inline-start:auto">إضافة عضو</button></div>' +
             '<div class="members">' + (mem.length ? mem.map(function (m) {
               return '<span class="member">' + esc(m.name) + ' <span class="role">' + esc(m.role) + '</span>' +
                 '<span class="rm" data-act="mem-del" data-id="' + m.id + '" title="حذف">✕</span></span>';
