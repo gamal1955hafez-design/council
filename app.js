@@ -245,7 +245,43 @@
     return S.me;
   }
 
+  function recoveryMode() {
+    var h = location.hash || '';
+    return h.indexOf('type=recovery') > -1 && h.indexOf('access_token') > -1;
+  }
+
+  function showSetPassword() {
+    $('#app').hidden = true;
+    var wrap = $('#login');
+    wrap.hidden = false;
+    var card = wrap.querySelector('.login-card') || wrap.firstElementChild || wrap;
+    card.innerHTML = '<h1 style="font-size:20px;margin:0 0 6px">تعيين كلمة المرور</h1>' +
+      '<p style="font-size:13px;color:#666;margin:0 0 14px">اكتب كلمة مرور جديدة لحسابك، وبعدها تدخل بيها في أي وقت.</p>' +
+      '<form id="sp-form" style="display:grid;gap:10px">' +
+        '<label style="display:grid;gap:4px;font-size:13px"><span>كلمة المرور الجديدة</span>' +
+          '<input id="sp-pass" type="password" minlength="6" required autocomplete="new-password" placeholder="6 أحرف على الأقل" style="padding:9px;border:1px solid #ccc;border-radius:8px"></label>' +
+        '<label style="display:grid;gap:4px;font-size:13px"><span>تأكيد كلمة المرور</span>' +
+          '<input id="sp-pass2" type="password" minlength="6" required autocomplete="new-password" style="padding:9px;border:1px solid #ccc;border-radius:8px"></label>' +
+        '<button type="submit" id="sp-btn" style="padding:11px;border:0;border-radius:9px;background:#0a4a3b;color:#fff;font-weight:700;cursor:pointer">حفظ كلمة المرور</button>' +
+        '<p id="sp-err" style="color:#a8412f;font-size:13px;margin:0" hidden></p>' +
+      '</form>';
+    $('#sp-form').addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var p1 = $('#sp-pass').value, p2 = $('#sp-pass2').value, err = $('#sp-err');
+      err.hidden = true;
+      if (p1.length < 6) { err.textContent = 'كلمة المرور 6 أحرف على الأقل'; err.hidden = false; return; }
+      if (p1 !== p2) { err.textContent = 'كلمتا المرور غير متطابقتين'; err.hidden = false; return; }
+      var btn = $('#sp-btn'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+      var r = await sb.auth.updateUser({ password: p1 });
+      btn.disabled = false; btn.textContent = 'حفظ كلمة المرور';
+      if (r.error) { err.textContent = 'تعذّر الحفظ: ' + r.error.message; err.hidden = false; return; }
+      history.replaceState(null, '', location.pathname);
+      await boot();
+    });
+  }
+
   async function boot() {
+    if (recoveryMode()) { showSetPassword(); return; }
     var me = await loadMe();
     if (!me) { showLogin(); return; }
     $('#login').hidden = true;
