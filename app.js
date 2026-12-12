@@ -1614,7 +1614,7 @@
       '<w:tblGrid><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/><w:gridCol w:w="3334"/></w:tblGrid><w:tr>' +
       wCell({ t: s.university || 'جامعة طنطا', b: true, sz: 22 }, 3333) +
       wCell({ t: s.faculty || 'كلية علوم الرياضة', b: true, sz: 22 }, 3333) +
-      wCell({ t: 'قسم: ' + (s.department || ''), b: true, sz: 20 }, 3334) +
+      wCell({ t: 'قسم: ' + String(s.department || '').replace(/^قسم\s*/, ''), b: true, sz: 20 }, 3334) +
       '</w:tr></w:tbl>';
     return row + wP(subtitle || '', { align: 'center', b: true, sz: 24, space: 120 });
   }
