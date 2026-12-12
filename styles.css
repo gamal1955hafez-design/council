@@ -354,3 +354,45 @@ table.tbl tbody tr:last-child td{border-bottom:none}
 .unit-single{font-size:13.5px;font-weight:700;color:#fff}
 .about-dept{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);text-align:right;font-size:12px;color:var(--muted);line-height:1.9}
 .about-dept p{margin:0 0 6px}
+
+/* ---------------- mobile: cards instead of tables ---------------- */
+@media(max-width:700px){
+  .view{padding:12px 12px 64px}
+  .topbar{padding:12px 12px 10px;gap:8px}
+  .topbar-title h2{font-size:17px}
+  .toolbar{gap:8px;margin-bottom:12px}
+  .toolbar .btn,.toolbar .mini{flex:1 1 46%;min-width:0}
+  .toolbar .search{flex:1 1 100%;order:-1}
+  .tbl-wrap{overflow:visible;border-radius:0}
+  table.tbl{border:0;background:transparent}
+  table.tbl thead{display:none}
+  table.tbl tbody,table.tbl tr,table.tbl td{display:block;width:100%}
+  table.tbl tr{border:1px solid #e4ddca;border-radius:14px;padding:12px 14px;margin-bottom:12px;background:#fff;box-shadow:0 2px 10px rgba(10,74,59,.06)}
+  table.tbl td{border:0;padding:3px 0;text-align:right}
+  table.tbl td:empty{display:none}
+  table.tbl td .cell-main{font-size:15.5px;font-weight:800;display:block;margin-bottom:2px}
+  .row-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:flex-start}
+  .row-actions .btn{flex:1 1 100%;padding:12px;font-size:14.5px;border-radius:11px}
+  .row-actions .icon-btn{flex:0 0 46px;height:46px;width:46px;font-size:16px}
+  .exam-list{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,1fr);gap:10px}
+  .stat b{font-size:20px}
+  .drawer,.drawer-body{width:100%;max-width:100%}
+  .nav{gap:6px}
+  .nav-item{padding:9px 12px;font-size:13px}
+}
+
+/* ---------------- plan cards ---------------- */
+.plan-tools{margin-bottom:14px;border:1px solid var(--line);border-radius:12px;padding:6px 12px;background:#fff}
+.plan-tools summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--green);padding:6px 0}
+.plan-tools .toolbar{margin:8px 0 6px}
+.cc-group{margin-bottom:22px}
+.cc-group-h{font-size:15px;margin:0 0 10px;color:var(--green);border-bottom:2px solid rgba(200,162,74,.35);padding-bottom:6px}
+.cc-card{border:1px solid #e4ddca;border-radius:14px;padding:14px 16px;margin-bottom:12px;background:#fff;box-shadow:0 2px 10px rgba(10,74,59,.05)}
+.cc-head b{display:block;font-size:16px;margin-bottom:3px;line-height:1.5}
+.cc-meta{font-size:12.5px;color:var(--muted)}
+.cc-fld{display:grid;gap:5px;margin-top:10px;font-size:12.5px;color:#5c5a4e}
+.cc-fld select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fbf9f4;font-size:14px}
+.cc-actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.cc-actions .btn{flex:1 1 auto;padding:11px;font-size:14px;border-radius:11px}
+@media(min-width:701px){.cc-actions .btn{flex:0 0 auto;min-width:160px}}
