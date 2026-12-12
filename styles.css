@@ -415,7 +415,7 @@ table.tbl tbody tr:last-child td{border-bottom:none}
   .cc-chip{font-size:15px;padding:11px 12px}
   .chip-x{font-size:13.5px;padding:8px 14px}
   .cc-add{flex-direction:column;align-items:stretch}
-  .cc-add .cc-pick{width:100%;font-size:15px;padding:12px}
+  .cc-add .cc-pick{width:100%;flex:0 0 auto;font-size:15px;padding:12px;height:auto}
   .cc-add .btn{width:100%;padding:12px;font-size:15px}
 }
 
