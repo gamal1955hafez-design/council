@@ -1620,21 +1620,22 @@
   }
   function signBlockXml(extra) {
     var s = S.settings;
-    var tbl = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="none" w:sz="0"/><w:left w:val="none" w:sz="0"/><w:bottom w:val="none" w:sz="0"/><w:right w:val="none" w:sz="0"/><w:insideH w:val="none" w:sz="0"/><w:insideV w:val="none" w:sz="0"/></w:tblBorders></w:tblPr>' +
-      '<w:tblGrid><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/><w:gridCol w:w="3334"/></w:tblGrid><w:tr>' +
+    var head = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/><w:tblBorders><w:top w:val="none" w:sz="0"/><w:left w:val="none" w:sz="0"/><w:bottom w:val="none" w:sz="0"/><w:right w:val="none" w:sz="0"/><w:insideH w:val="none" w:sz="0"/><w:insideV w:val="none" w:sz="0"/></w:tblBorders></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/><w:gridCol w:w="3334"/></w:tblGrid>';
+    var rows = '<w:tr>' +
       wCell({ t: 'رئيس القسم', b: true, sz: 18 }, 3333) +
       wCell({ t: 'وكيل الكلية لشئون التعليم والطلاب', b: true, sz: 18 }, 3333) +
       wCell({ t: 'يعتمد،، عميد الكلية', b: true, sz: 18 }, 3334) + '</w:tr><w:tr>' +
       wCell({ t: 'أ.د/ ' + (s.head_name || 'ايمان حافظ'), sz: 20 }, 3333) +
       wCell({ t: 'أ.د/ فاطمة بسيوني', sz: 20 }, 3333) +
-      wCell({ t: 'أ.د/ هاني سعيد عبدالمنعم', sz: 20 }, 3334) + '</w:tr></w:tbl>';
-    var extraRow = '';
+      wCell({ t: 'أ.د/ هاني سعيد عبدالمنعم', sz: 20 }, 3334) + '</w:tr>';
     if (extra) {
-      extraRow = '<w:tbl><w:tblPr><w:tblW w:w="10000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/><w:gridCol w:w="5000"/></w:tblGrid><w:tr>' +
-        wCell({ t: 'نائب رئيس الجامعة لشئون التعليم والطلاب — أ.د/', b: true, sz: 18 }, 5000) +
-        wCell({ t: 'رئيس الجامعة — أ.د/', b: true, sz: 18 }, 5000) + '</w:tr></w:tbl>';
+      rows += '<w:tr>' + wCell({ t: '', sz: 18 }, 3333) +
+        wCell({ t: 'نائب رئيس الجامعة لشئون التعليم والطلاب', b: true, sz: 18 }, 3333) +
+        wCell({ t: 'رئيس الجامعة', b: true, sz: 18 }, 3334) + '</w:tr><w:tr>' +
+        wCell({ t: '', sz: 18 }, 3333) + wCell({ t: 'أ.د/', sz: 20 }, 3333) + wCell({ t: 'أ.د/', sz: 20 }, 3334) + '</w:tr>';
     }
-    return wP('', {}) + tbl + extraRow;
+    return wP('', {}) + head + rows + '</w:tbl>';
   }
 
   /* ---------------- official forms ---------------- */
