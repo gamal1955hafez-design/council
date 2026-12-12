@@ -486,6 +486,7 @@
           rows.reduce(function (a, c) { return a + num(c.hours_practical); }, 0) + '</p>';
     }
     $('#view').innerHTML = html;
+    refreshMembersDl('plan');
 
     $('#plan-level').addEventListener('change', function () { S.planLevel = this.value; renderPlan(); });
     $('#plan-term').addEventListener('change', function () { S.planTerm = this.value; renderPlan(); });
@@ -1006,13 +1007,14 @@
   }
 
   function openMemberPicker(committeeId) {
-    if (!S.staff.length) {
-      toast('أضف أعضاء هيئة التدريس أولًا من صفحة «أعضاء اللجان»', true);
+    var pool = unitMembers('exams');
+    if (!pool.length) {
+      toast('لا يوجد أعضاء مسموح لهم بالتشكيلات في هذه الوحدة', true);
       return;
     }
     var body = '<label class="fld"><span>العضو</span><select id="m-staff">' +
-      S.staff.map(function (s) {
-        return '<option value="' + s.id + '">' + esc(s.name + (s.title ? ' — ' + s.title : '')) + '</option>';
+      pool.map(function (s) {
+        return '<option value="' + s.id + '">' + esc(memberLabel(s)) + '</option>';
       }).join('') + '</select></label>' +
       '<label class="fld"><span>الدور في اللجنة</span><select id="m-role">' +
         MEMBER_ROLES.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('') +
@@ -1024,11 +1026,11 @@
     $('#m-save').addEventListener('click', async function () {
       var free = $('#m-free').value.trim();
       var sid = $('#m-staff').value;
-      var st = S.staff.filter(function (s) { return s.id === sid; })[0] || {};
+      var st = S.members.filter(function (s) { return s.id === sid; })[0] || {};
       var payload = {
         committee_id: committeeId,
         staff_id: free ? null : sid,
-        name: free || st.name || '',
+        name: free || (st.name || ''),
         title: free ? '' : (st.title || ''),
         role: $('#m-role').value,
         sort: X.members.filter(function (m) { return m.committee_id === committeeId; }).length
@@ -1657,6 +1659,23 @@
   }
   function memberLabel(m) { return (m.title ? m.title + '/ ' : '') + m.name; }
 
+  function unitMembers(kind) {
+    var ids = S.memberships.filter(function (x) { return x.unit_id === S.unit; }).map(function (x) { return x.member_id; });
+    var pool = S.members.filter(function (m) {
+      return m.active !== false && (ids.length === 0 || ids.indexOf(m.id) > -1);
+    });
+    if (kind === 'exams') pool = pool.filter(function (m) { return m.can_exams !== false; });
+    if (kind === 'plan') pool = pool.filter(function (m) { return m.can_plan !== false; });
+    return pool;
+  }
+  function refreshMembersDl(kind) {
+    var dl = document.getElementById('members-dl');
+    if (!dl) return;
+    dl.innerHTML = unitMembers(kind).map(function (m) {
+      return '<option value="' + esc(memberLabel(m)) + '">';
+    }).join('');
+  }
+
   function currentForm() {
     return S.forms.find(function (f) { return f.unit_id === S.unit && f.form_type === F.type && f.term === F.term; });
   }
@@ -1744,6 +1763,7 @@
       '<p class="hint" style="margin-top:10px;font-size:12.5px;color:var(--muted)">' +
       'قوائم الأسماء مقتصرة على الأعضاء المسموح لهم بالظهور في تشكيلات الامتحانات. عدد المواد: ' + rows.length + '</p></div>';
     $('#view').innerHTML = html;
+    refreshMembersDl('exams');
     wireForms();
   }
   VIEWS.forms = renderForms;
@@ -1801,6 +1821,15 @@
     return t.replace('—', '') + ' لمواد القسم' + tail;
   }
 
+  function usedNameCols(rows, maxN) {
+    var m = 0;
+    rows.forEach(function (r) {
+      var n = (r.names || []).filter(function (x) { return x && String(x).trim(); }).length;
+      if (n > m) m = n;
+    });
+    return Math.max(3, Math.min(maxN, m || 3));
+  }
+
   function buildFormDocx() {
     var rows = collectFormRows();
     var body = docHeaderXml(formTitleXml());
@@ -1815,15 +1844,19 @@
       return buildDocx(body, true);
     }
     if (F.type === 'correctors') {
-      var h2 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'واضعي الأسئلة' }];
-      for (var i = 1; i <= 6; i++) h2.push({ t: String(i) });
+      var cn = usedNameCols(rows, 6);
+      var h2 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'واضعي الأسئلة' }, { t: 'أسماء السادة المصححين', span: cn }];
+      var h2b = [{ t: '' }, { t: '' }, { t: '' }, { t: '' }];
+      for (var i = 1; i <= cn; i++) h2b.push({ t: String(i) });
       var d2 = rows.map(function (r, i) {
         var e = r.extra || {};
         var arr = [String(i + 1), r.level, r.course_name, e.planner || ''];
-        for (var c = 0; c < 6; c++) arr.push((r.names || [])[c] || '');
+        for (var c = 0; c < cn; c++) arr.push((r.names || [])[c] || '');
         return arr;
       });
-      body += wTable([h2].concat(d2), [500, 1700, 2200, 2000, 1300, 1300, 1300, 1300, 1300, 1300], { headerRows: 1 });
+      var w2 = [500, 1700, 2200, 2000];
+      for (var wi = 0; wi < cn; wi++) w2.push(Math.floor(3600 / cn));
+      body += wTable([h2, h2b].concat(d2), w2, { headerRows: 2 });
       body += signBlockXml(false);
       return buildDocx(body, true);
     }
@@ -1837,7 +1870,7 @@
       body += signBlockXml(false);
       return buildDocx(body, true);
     }
-    var maxN = F.type === 'practical' ? 5 : 6;
+    var maxN = usedNameCols(rows, F.type === 'practical' ? 5 : 6);
     var h4 = [{ t: 'م' }, { t: 'الفرقة / المستوى' }, { t: 'المادة' }, { t: 'أسماء السادة الممتحنين', span: maxN }];
     var h4b = [{ t: '' }, { t: '' }, { t: '' }];
     for (var nn = 1; nn <= maxN; nn++) h4b.push({ t: String(nn) });
@@ -2095,7 +2128,7 @@
       tbl = '<table class="p-tbl"><thead><tr><th>م</th><th>الفرقة</th><th>المادة</th><th>أستاذ المادة</th><th>وكيل الكلية</th><th>رئيس الكنترول</th></tr></thead><tbody>' +
         rows.map(function (r, i) { var e = r.extra || {}; return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.course_name) + '</td><td>' + esc(e.teacher || '') + '</td><td>' + esc(e.vice || '') + '</td><td>' + esc(e.control || '') + '</td></tr>'; }).join('') + '</tbody></table>';
     } else {
-      var n = F.type === 'practical' ? 5 : 6;
+      var n = usedNameCols(rows, F.type === 'practical' ? 5 : 6);
       var spanTitle = F.type === 'correctors' ? 'أسماء السادة المصححين' : 'أسماء السادة الممتحنين';
       var h0 = '<tr><th rowspan="2">م</th><th rowspan="2">الفرقة / المستوى</th><th rowspan="2">المادة</th>' +
         (F.type === 'correctors' ? '<th rowspan="2">واضعي الأسئلة</th>' : '') +
