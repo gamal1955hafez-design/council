@@ -797,7 +797,7 @@
       if (!r.level) r.errs.push('الفرقة غير واضحة');
       if (!r.term) {
         if (String(cells[8] || '').trim()) r.errs.push('الترم غير واضح: ' + cells[8]);
-        else { r.term = 'الثاني'; r.termNote = 'افتراضي'; }
+        else r.errs.push('الترم ناقص — اكتبه في عمود الترم');
       }
       if (r.credits === null) r.errs.push('الساعات المعتمدة غير صحيحة');
       if (r.th === null) r.errs.push('ساعات النظري غير صحيحة');
@@ -844,7 +844,7 @@
     var body = '<p class="hint" style="font-size:13px;margin:0 0 10px;line-height:1.9">' +
       'الصق الصفوف من Excel أو CSV أو نص مفصول بتاب. الترتيب: ' +
       '<b>كود الجامعة | كود الكلية | كود القسم | الكود | اسم المقرر | معتمد | نظري | تطبيقي | الترم | الفرقة | الوحدة</b>' +
-      '<br>لو نسخت الصفوف بالعمود «م» في الأول هيتشال لوحده. لو الوحدة فاضية هتتسجل على الوحدة الحالية (' + esc(unitName(S.unit)) + ')، ولو الترم فاضي هيتحسب ترم تاني.</p>' +
+      '<br>لو نسخت الصفوف بالعمود «م» في الأول هيتشال لوحده. الوحدة لو فاضية تتسجل على الوحدة الحالية (' + esc(unitName(S.unit)) + '). الترم لازم يكون مكتوب في العمود — مفيش استخراج تلقائي من الكود.</p>' +
       '<textarea id="bi-text" style="width:100%;min-height:170px;font-family:monospace;font-size:12.5px" placeholder="05\t11\t08\t05-11-08121 ز\tجمباز فني (1)\t2\t1\t2\tالثاني\tالفرقة الأولى\tجمباز بنات"></textarea>' +
       '<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="bi-preview">معاينة</button></div>' +
       '<div id="bi-out" style="margin-top:12px"></div>';
