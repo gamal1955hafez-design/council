@@ -428,3 +428,61 @@ table.tbl tbody tr:last-child td{border-bottom:none}
 .link-btn{background:none;border:0;padding:0;color:var(--green);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
 .ex-add{width:100%;margin-top:2px}
 @media(max-width:700px){.ex-add{padding:12px;font-size:14.5px}}
+
+/* ---------------- paper plan (Word-like) ---------------- */
+.sheets{display:grid;gap:18px}
+.sheet{background:#fff;border:1px solid #dcd6c6;border-radius:4px;padding:26px 30px 22px;box-shadow:0 6px 18px rgba(21,36,32,.06);max-width:900px;margin:0 auto;width:100%}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;font-size:12.5px;color:#1d2a25;line-height:1.6}
+.sh-c1{font-weight:800;font-size:13.5px}
+.sh-c2{font-weight:700;text-align:center;flex:1}
+.sh-c3{text-align:left;font-weight:700;max-width:215px}
+.sheet-rule{height:2px;background:#0a4a3b;margin:10px 0 12px}
+.sheet-title{font-size:14.5px;text-align:center;margin:0 0 10px;line-height:1.7;font-weight:800;color:#12211c}
+.sheet-tbl{width:100%;border-collapse:collapse;table-layout:fixed}
+.sheet-tbl th,.sheet-tbl td{border:1px solid #2b3a34;padding:7px 6px;font-size:12.5px;vertical-align:middle;text-align:center}
+.sheet-tbl th{background:#f3f0e6;font-weight:800;font-size:12px;line-height:1.45}
+.w-lvl{width:76px}
+.w-h{width:66px}
+.sheet-tbl td.pick{position:relative;text-align:right;padding-left:28px}
+.cell-names{display:flex;flex-direction:column;gap:2px;min-height:22px}
+.cell-names .nm{font-size:12.5px;line-height:1.65;color:#16231e}
+.cell-names .nm.empty{color:#bcb5a3}
+.cell-arrow{position:absolute;left:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:1px solid #cbbf9f;background:#fbf8ef;border-radius:6px;color:#0a4a3b;font-size:12px;line-height:1;cursor:pointer;padding:0}
+.cell-arrow:hover{background:#f0e9d6}
+.sheet-foot{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
+.sheet-save{border:1px solid #0a4a3b;background:#0a4a3b;color:#fff;font:inherit;font-size:12.5px;font-weight:700;padding:7px 16px;border-radius:8px;cursor:pointer}
+.sheet-hint{font-size:11.5px;color:#8b8577}
+.sheet-sign{display:flex;justify-content:space-between;gap:10px;margin-top:26px;font-size:12px;text-align:center}
+.sheet-sign div{flex:1;display:grid;gap:6px}
+.sheet-sign span{color:#5f5b4f}
+.sheet-sign b{font-weight:800;color:#16231e}
+.tp{position:fixed;z-index:9999;background:#fff;border:1px solid #d8d0bc;border-radius:12px;box-shadow:0 16px 40px rgba(10,74,59,.18);padding:10px;direction:rtl}
+.tp-q{width:100%;padding:9px 11px;border:1px solid #ddd6c4;border-radius:9px;font:inherit;font-size:13.5px;outline:none;background:#fbf9f4}
+.tp-list{max-height:230px;overflow:auto;margin-top:8px;display:grid;gap:2px}
+.tp-item{display:flex;align-items:center;gap:8px;width:100%;text-align:right;border:0;background:transparent;font:inherit;font-size:13px;padding:8px;border-radius:8px;cursor:pointer;color:#16231e}
+.tp-item:hover{background:#f4f0e4}
+.tp-item.on{background:#eaf1ee;font-weight:700}
+.tp-tick{width:14px;color:#0a7a5e;font-weight:800}
+.tp-empty{margin:6px;font-size:12.5px;color:#8b8577}
+.tp-foot{display:flex;gap:8px;margin-top:8px}
+.tp-done{flex:1;border:0;background:#0a4a3b;color:#fff;font:inherit;font-weight:700;font-size:13px;padding:9px;border-radius:9px;cursor:pointer}
+.tp-clear{border:1px solid #ddd6c4;background:#fff;color:#8a3f2c;font:inherit;font-size:12.5px;padding:9px 12px;border-radius:9px;cursor:pointer}
+@media(max-width:700px){
+  .sheet{padding:16px 12px 14px;border-radius:2px}
+  .sheet-head{flex-direction:column;gap:2px;text-align:center;font-size:12px}
+  .sh-c3{text-align:center;max-width:none}
+  .sheet-title{font-size:13px}
+  .sheet-tbl thead{display:none}
+  .sheet-tbl,.sheet-tbl tbody,.sheet-tbl tr,.sheet-tbl td{display:block;width:auto}
+  .sheet-tbl tr{border:1px solid #2b3a34}
+  .sheet-tbl td{border:0;border-bottom:1px solid #dfd9c9;text-align:right;padding:9px 10px 9px 40px;position:relative;font-size:13px}
+  .sheet-tbl td:last-child{border-bottom:0}
+  .sheet-tbl td[data-lbl]:before{content:attr(data-lbl);display:block;font-size:11px;color:#7c7668;margin-bottom:3px;font-weight:700}
+  .sheet-tbl td.pick{padding-left:40px}
+  .cell-arrow{left:8px;width:26px;height:26px;font-size:13px}
+  .cell-names .nm{font-size:13px}
+  .sheet-sign{flex-direction:column;gap:14px;margin-top:18px}
+  .sheet-sign div{gap:2px}
+  .tp{left:12px!important;right:12px;width:auto!important;bottom:12px;top:auto!important}
+  .tp-list{max-height:40vh}
+}
