@@ -446,7 +446,7 @@ table.tbl tbody tr:last-child td{border-bottom:none}
 .sheet-tbl td.pick{position:relative;text-align:right;padding-left:28px}
 .cell-names{display:flex;flex-direction:column;gap:2px;min-height:22px}
 .cell-names .nm{font-size:12.5px;line-height:1.65;color:#16231e}
-.cell-names .nm.empty{color:#bcb5a3}
+.cell-names .nm.empty{padding:0;border:0;border-radius:0;background:none;text-align:right;color:#bcb5a3;font-size:12.5px;line-height:1.65;display:inline}
 .cell-arrow{position:absolute;left:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:1px solid #cbbf9f;background:#fbf8ef;border-radius:6px;color:#0a4a3b;font-size:12px;line-height:1;cursor:pointer;padding:0}
 .cell-arrow:hover{background:#f0e9d6}
 .sheet-foot{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
