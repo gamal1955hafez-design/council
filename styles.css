@@ -486,3 +486,7 @@ table.tbl tbody tr:last-child td{border-bottom:none}
   .tp{left:12px!important;right:12px;width:auto!important;bottom:12px;top:auto!important}
   .tp-list{max-height:40vh}
 }
+.w-crs{width:190px}
+.sheet-tbl td.sub{text-align:right;font-weight:700;font-size:12.5px;line-height:1.5}
+.sheet-tbl td.sub .cd{display:block;font-weight:400;font-size:11px;color:#6f6a5c;margin-top:2px}
+@media(max-width:700px){.sheet-tbl td.sub{font-weight:800}}
